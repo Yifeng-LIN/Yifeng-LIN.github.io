@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#0b1020" />
+<title>Chasse au trésor AR</title>
+<style>
+:root{--gold:#ffcc33;--panel:rgba(10,14,30,.66);--line:rgba(255,255,255,.18)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#sky{position:fixed;inset:0;background:radial-gradient(120% 80% at 50% 10%,#2f4d86 0%,#16234a 45%,#0b1020 100%)}
+#sky::after{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff8,transparent),radial-gradient(1px 1px at 70% 20%,#fff6,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#fff5,transparent),radial-gradient(1px 1px at 85% 60%,#fff7,transparent),radial-gradient(1px 1px at 10% 80%,#fff5,transparent)}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#fx{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;display:flex;gap:8px;align-items:center;padding:0 12px;pointer-events:none;z-index:5}
+.hud.top{top:calc(10px + env(safe-area-inset-top));justify-content:space-between;align-items:flex-start}
+@media (max-width:360px){.pill{padding:6px 9px;font-size:14px}}
+.hud.bottom{bottom:calc(14px + env(safe-area-inset-bottom));flex-direction:column;gap:10px}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 12px;font-size:15px;font-weight:600;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap}
+.pill small{display:block;font-size:10px;font-weight:600;opacity:.6;letter-spacing:1px;text-transform:uppercase}
+.btns{display:flex;flex-direction:column;gap:8px;pointer-events:auto;align-self:flex-start}
+.ib{pointer-events:auto;width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ib:active{transform:scale(.94)}
+.ib[disabled]{opacity:.4}
+#heat{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:9px 12px 10px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#heat .row{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px}
+#heat .bar{height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+#heat .fill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#4aa3ff,#7dd87d,#ffd23f,#ff7a3a,#ff3355);background-size:360px 100%;transition:width .2s}
+#msg{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%);font-size:22px;font-weight:800;text-shadow:0 2px 10px #000a;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center;z-index:6;width:90%}
+#cross{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 8px #0006}
+#cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff;border-radius:50%}
+.screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,9,20,.82);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);overflow:auto;touch-action:auto}
+.screen[hidden]{display:none}
+.card{width:min(440px,100%);background:linear-gradient(180deg,#1c2a52,#121a36);border:1px solid var(--line);border-radius:22px;padding:24px 20px 20px;text-align:center;box-shadow:0 20px 60px #0008}
+.card h1{font-size:28px;margin-bottom:6px}
+.card .big{font-size:56px;line-height:1;margin-bottom:8px}
+.card p{font-size:15px;line-height:1.5;opacity:.85;margin:10px 0}
+.card ul{text-align:left;font-size:14px;line-height:1.55;opacity:.85;margin:12px 4px 14px 22px}
+.seg{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.seg button{flex:1;padding:10px 6px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--gold);color:#2a1a00;border-color:var(--gold)}
+.go{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:16px;background:linear-gradient(135deg,#ffd84a,#ff9f2e);color:#2a1500;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 8px 24px #ff9f2e55}
+.go.alt{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;border:1px solid var(--line);font-size:15px;padding:12px}
+.note{font-size:12px!important;opacity:.6!important}
+#lang{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:13px;cursor:pointer}
+#back{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;font-size:13px;text-decoration:none}
+#shot img{width:100%;border-radius:14px;margin:8px 0;display:block}
+.stats{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.stats div{flex:1;background:rgba(255,255,255,.07);border-radius:14px;padding:10px 6px}
+.stats b{display:block;font-size:22px}
+.stats span{font-size:11px;opacity:.65;text-transform:uppercase;letter-spacing:1px}
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="fx"></canvas>
+<div id="cross"></div>
+
+<div class="hud top">
+  <div style="display:flex;gap:8px">
+    <div class="pill"><small data-t="found">Trouvés</small><span id="found">0/0</span></div>
+    <div class="pill"><small data-t="score">Points</small><span id="score">0</span></div>
+    <div class="pill"><small data-t="time">Temps</small><span id="clock">0:00</span></div>
+  </div>
+  <div class="btns">
+    <button class="ib" id="bHint" title="Indice">🧭</button>
+    <button class="ib" id="bShot" title="Photo">📸</button>
+    <button class="ib" id="bSound" title="Son">🔊</button>
+  </div>
+</div>
+<div id="msg"></div>
+<div class="hud bottom">
+  <div id="heat"><div class="row"><span data-t="signal">Détecteur</span><span id="heatLbl">—</span></div><div class="bar"><div class="fill" id="heatFill"></div></div></div>
+</div>
+
+<!-- Écran d'accueil -->
+<div class="screen" id="sStart">
+  <a id="back" href="../">← Jeux</a>
+  <button id="lang">中文</button>
+  <div class="card">
+    <div class="big">🗺️</div>
+    <h1 data-t="title">Chasse au trésor AR</h1>
+    <p data-t="intro">Des trésors invisibles sont cachés tout autour de toi. Lève ton téléphone et tourne sur toi-même pour les trouver !</p>
+    <ul>
+      <li data-t="r1">Le détecteur en bas chauffe quand tu t'approches.</li>
+      <li data-t="r2">Quand un trésor apparaît, touche-le pour l'ouvrir.</li>
+      <li data-t="r3">🧭 donne un indice, 📸 prend une photo avec les trésors.</li>
+    </ul>
+    <div class="seg" id="diff">
+      <button data-d="easy" class="on" data-t="easy">Facile · 5</button>
+      <button data-d="mid" data-t="mid">Moyen · 7</button>
+      <button data-d="hard" data-t="hard">Difficile · 10</button>
+    </div>
+    <button class="go" id="bStart" data-t="start">Ouvrir la caméra et jouer</button>
+    <p class="note" data-t="note">Sur ordinateur, ou sans gyroscope : fais glisser l'écran pour regarder autour de toi.</p>
+  </div>
+</div>
+
+<!-- Fin -->
+<div class="screen" id="sEnd" hidden>
+  <div class="card">
+    <div class="big">🏆</div>
+    <h1 data-t="win">Bravo, tout est trouvé !</h1>
+    <div class="stats">
+      <div><b id="eScore">0</b><span data-t="score">Points</span></div>
+      <div><b id="eTime">0:00</b><span data-t="time">Temps</span></div>
+      <div><b id="eBest">—</b><span data-t="best">Record</span></div>
+    </div>
+    <p id="eRec"></p>
+    <button class="go" id="bAgain" data-t="again">Nouvelle chasse</button>
+    <button class="go alt" id="bMenu" data-t="menu">Changer de niveau</button>
+  </div>
+</div>
+
+<!-- Photo -->
+<div class="screen" id="sShot" hidden>
+  <div class="card" id="shot">
+    <h1 data-t="photo">Photo souvenir</h1>
+    <img id="shotImg" alt="" />
+    <p class="note" data-t="photoTip">Sur iPhone : appui long sur l'image pour l'enregistrer.</p>
+    <a class="go" id="shotDl" download="chasse-au-tresor.png" style="text-decoration:none" data-t="save">Enregistrer</a>
+    <button class="go alt" id="shotClose" data-t="close">Continuer à chercher</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+// ---------- Langue ----------
+const T = {
+  fr:{found:'Trouvés',score:'Points',time:'Temps',signal:'Détecteur',title:'Chasse au trésor AR',
+    intro:"Des trésors invisibles sont cachés tout autour de toi. Lève ton téléphone et tourne sur toi-même pour les trouver !",
+    r1:"Le détecteur en bas chauffe quand tu t'approches.",r2:"Quand un trésor apparaît, touche-le pour l'ouvrir.",
+    r3:"🧭 donne un indice, 📸 prend une photo avec les trésors.",easy:'Facile · 5',mid:'Moyen · 7',hard:'Difficile · 10',
+    start:'Ouvrir la caméra et jouer',note:"Sur ordinateur, ou sans gyroscope : fais glisser l'écran pour regarder autour de toi.",
+    win:'Bravo, tout est trouvé !',best:'Record',again:'Nouvelle chasse',menu:'Changer de niveau',photo:'Photo souvenir',
+    photoTip:"Sur iPhone : appui long sur l'image pour l'enregistrer.",save:'Enregistrer',close:'Continuer à chercher',
+    h0:'Glacial',h1:'Froid',h2:'Tiède',h3:'Chaud',h4:'Brûlant !',calib:'Calibrage…',noCam:'Caméra indisponible : mode ciel étoilé',
+    drag:'Fais glisser pour regarder autour',newRec:'🎉 Nouveau record !',hintCd:'Indice dans {s} s',
+    chest:'Coffre',gem:'Diamant',crown:'Couronne',back:'← Jeux',lang:'中文'},
+  zh:{found:'已找到',score:'分数',time:'时间',signal:'探测器',title:'AR 寻宝',
+    intro:'看不见的宝藏藏在你周围。举起手机，原地转一圈，把它们找出来！',
+    r1:'越靠近宝藏，下面的探测器就越“烫”。',r2:'宝藏出现后，点一下把它打开。',
+    r3:'🧭 给提示，📸 拍一张带宝藏的照片。',easy:'简单 · 5',mid:'中等 · 7',hard:'困难 · 10',
+    start:'打开摄像头开始',note:'电脑上或没有陀螺仪时：用手指 / 鼠标拖动来环顾四周。',
+    win:'太棒了，全部找到！',best:'最佳',again:'再来一局',menu:'换难度',photo:'寻宝合影',
+    photoTip:'iPhone：长按图片即可保存。',save:'保存图片',close:'继续寻宝',
+    h0:'冰冷',h1:'凉',h2:'温',h3:'热',h4:'烫！',calib:'正在校准…',noCam:'摄像头不可用：星空模式',
+    drag:'拖动屏幕环顾四周',newRec:'🎉 新纪录！',hintCd:'{s} 秒后可再用提示',
+    chest:'宝箱',gem:'钻石',crown:'王冠',back:'← 游戏',lang:'Français'}
+};
+let lang = 'fr';
+try { lang = localStorage.getItem('artresor.lang') || ((navigator.language||'').startsWith('zh') ? 'zh' : 'fr'); } catch(e){}
+const t = k => (T[lang] && T[lang][k]) || T.fr[k] || k;
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
+  $('lang').textContent = t('lang'); $('back').textContent = t('back');
+}
+const $ = id => document.getElementById(id);
+
+// ---------- Quaternions ----------
+const qMul = (a,b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+                       a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+function qEulerYXZ(x,y,z){ // ordre YXZ (comme three.js)
+  const c1=Math.cos(x/2),c2=Math.cos(y/2),c3=Math.cos(z/2),s1=Math.sin(x/2),s2=Math.sin(y/2),s3=Math.sin(z/2);
+  return [s1*c2*c3+c1*s2*s3, c1*s2*c3-s1*c2*s3, c1*c2*s3-s1*s2*c3, c1*c2*c3+s1*s2*s3];
+}
+const qAxis = (ax,ay,az,a) => { const s=Math.sin(a/2); return [ax*s,ay*s,az*s,Math.cos(a/2)]; };
+function qRot(q,v){ // tourne v par q
+  const [x,y,z,w]=q, ix=w*v[0]+y*v[2]-z*v[1], iy=w*v[1]+z*v[0]-x*v[2], iz=w*v[2]+x*v[1]-y*v[0], iw=-x*v[0]-y*v[1]-z*v[2];
+  return [ix*w+iw*-x+iy*-z-iz*-y, iy*w+iw*-y+iz*-x-ix*-z, iz*w+iw*-z+ix*-y-iy*-x];
+}
+const qConj = q => [-q[0],-q[1],-q[2],q[3]];
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const D2R = Math.PI/180;
+const Q_CAM = [-Math.SQRT1_2,0,0,Math.SQRT1_2]; // la caméra regarde à l'arrière de l'appareil
+
+// ---------- État ----------
+const LEVELS = {
+  easy:{n:5, v1:20, v2:34, size:7},
+  mid: {n:7, v1:15, v2:26, size:6},
+  hard:{n:10,v1:11, v2:19, size:5}
+};
+let level = 'easy';
+let mode = 'drag';        // 'gyro' ou 'drag'
+let ori = null;           // dernière orientation de l'appareil
+let yaw = 0, pitch = 0;   // mode glisser
+let q = [0,0,0,1];
+let treasures = [], parts = [];
+let score = 0, startT = 0, endT = 0, playing = false, ready = false;
+let hintUntil = 0, hintReady = 0;
+let sound = true, actx = null, nextTick = 0;
+let W = 0, H = 0, DPR = 1, F = 1;
+const cv = $('fx'), cx = cv.getContext('2d'), video = $('cam');
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  cx.setTransform(DPR,0,0,DPR,0,0);
+  F = (Math.max(W,H)/2) / Math.tan(32*D2R); // ≈ champ de vision d'une caméra arrière
+}
+addEventListener('resize', resize); resize();
+
+// ---------- Orientation ----------
+function screenAngle(){ return ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * D2R; }
+function onOri(e){
+  if (e.alpha == null && e.beta == null) return;
+  ori = e;
+  if (mode !== 'gyro') { mode = 'gyro'; }
+}
+function updateQ(){
+  if (mode === 'gyro' && ori){
+    const a=(ori.alpha||0)*D2R, b=(ori.beta||0)*D2R, g=(ori.gamma||0)*D2R;
+    let r = qEulerYXZ(b, a, -g);
+    r = qMul(r, Q_CAM);
+    r = qMul(r, qAxis(0,0,1,-screenAngle()));
+    q = r;
+  } else {
+    q = qEulerYXZ(pitch, yaw, 0);
+  }
+}
+const forward = () => qRot(q,[0,0,-1]);
+
+// ---------- Trésors ----------
+const TYPES = [
+  {k:'chest', pts:10, w:6},
+  {k:'gem',   pts:25, w:2},
+  {k:'crown', pts:50, w:1}
+];
+function pickType(i,n){
+  if (i===n-1) return TYPES[2];               // toujours une couronne
+  const tot = TYPES[0].w+TYPES[1].w, r = Math.random()*tot;
+  return r < TYPES[0].w ? TYPES[0] : TYPES[1];
+}
+function dirFrom(yw,pt){ return [-Math.sin(yw)*Math.cos(pt), Math.sin(pt), -Math.cos(yw)*Math.cos(pt)]; }
+function makeTreasures(){
+  const L = LEVELS[level], f = forward();
+  const fy = Math.atan2(-f[0], -f[2]);
+  treasures = [];
+  let guard = 0;
+  while (treasures.length < L.n && guard++ < 4000){
+    const yw = fy + (Math.random()*2-1)*Math.PI;
+    const pt = (-22 + Math.random()*52) * D2R;
+    const d = dirFrom(yw, pt);
+    if (Math.acos(Math.min(1,dot(d,f))) < 55*D2R) continue;            // pas juste devant
+    if (treasures.some(o => Math.acos(Math.min(1,dot(o.d,d))) < Math.min(40, 300/L.n)*D2R)) continue;
+    const ty = pickType(treasures.length, L.n);
+    treasures.push({d, ty, found:false, openT:0, ph:Math.random()*6.28, size:L.size*(ty.k==='chest'?1:ty.k==='gem'?.75:.85)});
+  }
+  updHud();
+}
+
+// ---------- Son ----------
+function beep(freq, dur, type='sine', vol=.12, when=0){
+  if (!sound || !actx) return;
+  const t0 = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0+dur);
+  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0+dur+.02);
+}
+function chime(big){ [660,880,1100,1320].concat(big?[1760]:[]).forEach((f,i)=>beep(f,.25,'triangle',.14,i*.07)); }
+
+// ---------- Dessin ----------
+function rr(x,y,w,h,r){ cx.beginPath(); cx.moveTo(x+r,y); cx.arcTo(x+w,y,x+w,y+h,r); cx.arcTo(x+w,y+h,x,y+h,r); cx.arcTo(x,y+h,x,y,r); cx.arcTo(x,y,x+w,y,r); cx.closePath(); }
+function glow(x,y,r,col,a){
+  const g = cx.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0, col.replace('A', (.55*a).toFixed(3))); g.addColorStop(1, col.replace('A','0'));
+  cx.fillStyle = g; cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill();
+}
+function drawChest(x,y,r,open){
+  glow(x,y,r*2.4,'rgba(255,210,80,A)',1);
+  // corps
+  let g = cx.createLinearGradient(0,y-.1*r,0,y+.8*r); g.addColorStop(0,'#a8692f'); g.addColorStop(1,'#5b3314');
+  cx.fillStyle = g; rr(x-r,y-.15*r,2*r,.95*r,.12*r); cx.fill();
+  cx.strokeStyle='#3a1f0b'; cx.lineWidth=Math.max(1,r*.06); cx.stroke();
+  cx.fillStyle='#e8b93a'; cx.fillRect(x-.72*r,y-.15*r,.16*r,.95*r); cx.fillRect(x+.56*r,y-.15*r,.16*r,.95*r);
+  // lumière intérieure quand il s'ouvre
+  if (open>0){
+    cx.save(); cx.globalAlpha = Math.min(1,open*1.5);
+    const rays = cx.createRadialGradient(x,y-.2*r,0,x,y-.2*r,r*2.2);
+    rays.addColorStop(0,'rgba(255,245,180,.95)'); rays.addColorStop(1,'rgba(255,220,100,0)');
+    cx.fillStyle=rays; cx.beginPath(); cx.moveTo(x-.9*r,y-.15*r); cx.lineTo(x-1.8*r,y-2.2*r); cx.lineTo(x+1.8*r,y-2.2*r); cx.lineTo(x+.9*r,y-.15*r); cx.fill();
+    cx.restore();
+  }
+  // couvercle (pivote vers l'arrière)
+  cx.save(); cx.translate(x,y-.15*r); cx.scale(1, 1-1.6*Math.min(1,open));
+  g = cx.createLinearGradient(0,-.6*r,0,0); g.addColorStop(0,'#c07c38'); g.addColorStop(1,'#7a4519');
+  cx.fillStyle=g; cx.beginPath(); cx.moveTo(-r,0); cx.lineTo(-r,-.3*r); cx.quadraticCurveTo(0,-.85*r,r,-.3*r); cx.lineTo(r,0); cx.closePath(); cx.fill();
+  cx.strokeStyle='#3a1f0b'; cx.stroke();
+  cx.fillStyle='#e8b93a'; cx.fillRect(-.72*r,-.58*r,.16*r,.58*r); cx.fillRect(.56*r,-.58*r,.16*r,.58*r);
+  cx.restore();
+  if (open<=0){ cx.fillStyle='#ffd94d'; rr(x-.14*r,y-.28*r,.28*r,.34*r,.06*r); cx.fill(); cx.fillStyle='#3a1f0b'; cx.fillRect(x-.03*r,y-.18*r,.06*r,.12*r); }
+}
+function drawGem(x,y,r,t){
+  glow(x,y,r*2.6,'rgba(110,220,255,A)',1);
+  cx.save(); cx.translate(x,y); cx.scale(Math.cos(t*1.6)*.25+.85,1);
+  const top=-.55*r, mid=-.15*r, bot=r;
+  cx.fillStyle='#7fe7ff'; cx.beginPath(); cx.moveTo(-.55*r,top); cx.lineTo(.55*r,top); cx.lineTo(r,mid); cx.lineTo(0,bot); cx.lineTo(-r,mid); cx.closePath(); cx.fill();
+  cx.fillStyle='#c9f6ff'; cx.beginPath(); cx.moveTo(-.55*r,top); cx.lineTo(.55*r,top); cx.lineTo(.3*r,mid); cx.lineTo(-.3*r,mid); cx.closePath(); cx.fill();
+  cx.fillStyle='#2bb6e0'; cx.beginPath(); cx.moveTo(.3*r,mid); cx.lineTo(r,mid); cx.lineTo(0,bot); cx.closePath(); cx.fill();
+  cx.fillStyle='#55d0f2'; cx.beginPath(); cx.moveTo(-.3*r,mid); cx.lineTo(.3*r,mid); cx.lineTo(0,bot); cx.closePath(); cx.fill();
+  cx.strokeStyle='#0d6f91'; cx.lineWidth=Math.max(1,r*.05); cx.beginPath(); cx.moveTo(-.55*r,top); cx.lineTo(.55*r,top); cx.lineTo(r,mid); cx.lineTo(0,bot); cx.lineTo(-r,mid); cx.closePath(); cx.stroke();
+  cx.restore();
+}
+function drawCrown(x,y,r){
+  glow(x,y,r*2.8,'rgba(255,120,200,A)',1);
+  const g = cx.createLinearGradient(0,y-r,0,y+.6*r); g.addColorStop(0,'#fff0a0'); g.addColorStop(1,'#d99a10');
+  cx.fillStyle=g; cx.beginPath();
+  cx.moveTo(x-r,y+.55*r); cx.lineTo(x-r,y-.6*r); cx.lineTo(x-.5*r,y-.05*r); cx.lineTo(x,y-.9*r); cx.lineTo(x+.5*r,y-.05*r); cx.lineTo(x+r,y-.6*r); cx.lineTo(x+r,y+.55*r); cx.closePath(); cx.fill();
+  cx.strokeStyle='#8a5a00'; cx.lineWidth=Math.max(1,r*.06); cx.stroke();
+  cx.fillStyle='#ff3d7f'; cx.beginPath(); cx.arc(x,y+.2*r,.17*r,0,7); cx.fill();
+  cx.fillStyle='#3dd6ff'; cx.beginPath(); cx.arc(x-.55*r,y+.25*r,.12*r,0,7); cx.arc(x+.55*r,y+.25*r,.12*r,0,7); cx.fill();
+  [[-r,-.6],[0,-.9],[r,-.6]].forEach(([dx,dy])=>{ cx.fillStyle='#fff'; cx.beginPath(); cx.arc(x+dx,y+dy*r,.1*r,0,7); cx.fill(); });
+}
+function sparkle(x,y,s,a){
+  cx.save(); cx.globalAlpha=a; cx.fillStyle='#fff'; cx.translate(x,y);
+  cx.beginPath(); cx.moveTo(0,-s); cx.lineTo(s*.25,-s*.25); cx.lineTo(s,0); cx.lineTo(s*.25,s*.25); cx.lineTo(0,s); cx.lineTo(-s*.25,s*.25); cx.lineTo(-s,0); cx.lineTo(-s*.25,-s*.25); cx.closePath(); cx.fill();
+  cx.restore();
+}
+function burst(x,y,big){
+  const n = big?70:40;
+  for (let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, v=150+Math.random()*(big?520:380);
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-280,life:1.2+Math.random()*.6,age:0,
+      kind:Math.random()<.65?'coin':'star', r:4+Math.random()*6, spin:Math.random()*6});
+  }
+}
+function floatText(x,y,txt){ parts.push({x,y,vx:0,vy:-70,life:1.4,age:0,kind:'txt',txt}); }
+
+// ---------- Projection ----------
+function project(d){
+  const l = qRot(qConj(q), d);
+  return {l, x: W/2 + (l[0]/-l[2])*F, y: H/2 - (l[1]/-l[2])*F, front: l[2] < -0.05};
+}
+
+// ---------- Boucle ----------
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.05,(now-last)/1000); last = now;
+  updateQ();
+  cx.clearRect(0,0,W,H);
+  const L = LEVELS[level], f = forward();
+  let best = null, bestA = 999;
+
+  if (ready){
+    for (const o of treasures){
+      const ang = Math.acos(Math.max(-1,Math.min(1,dot(o.d,f))))/D2R;
+      if (!o.found && ang < bestA){ bestA = ang; best = o; }
+      const p = project(o.d); o.p = p;
+      if (!p.front) { o.vis = 0; continue; }
+      let vis = o.found ? 1 : Math.max(0, Math.min(1, (L.v2 - ang)/(L.v2 - L.v1)));
+      o.vis = vis;
+      if (vis <= 0) continue;
+      const r = F*Math.tan(o.size*D2R)/2 * (o.ty.k==='chest'?1:.9);
+      o.r = r;
+      const bob = Math.sin(now/600 + o.ph)*r*.08;
+      cx.save();
+      let open = 0;
+      if (o.found){
+        open = Math.min(1,(now-o.openT)/450);
+        const fade = 1 - Math.max(0,(now-o.openT-1100)/700);
+        if (fade <= 0){ cx.restore(); continue; }
+        cx.globalAlpha = fade;
+      } else cx.globalAlpha = vis < 1 ? vis*(.55+.45*Math.sin(now/90+o.ph)*.5+.25) : 1;
+      if (o.ty.k==='chest') drawChest(p.x, p.y+bob, r, open);
+      else if (o.ty.k==='gem') drawGem(p.x, p.y+bob - (o.found?open*r*.8:0), r, now/1000+o.ph);
+      else drawCrown(p.x, p.y+bob - (o.found?open*r*.8:0), r);
+      cx.restore();
+      if (!o.found){
+        for (let i=0;i<3;i++){
+          const a = now/700 + o.ph + i*2.1, s = r*(.18+.1*Math.sin(now/200+i));
+          sparkle(p.x+Math.cos(a)*r*1.5, p.y+Math.sin(a)*r*1.1, s, vis*(.5+.5*Math.sin(now/150+i*2)));
+        }
+      }
+    }
+  }
+
+  // particules
+  for (let i=parts.length-1;i>=0;i--){
+    const p = parts[i]; p.age += dt;
+    if (p.age > p.life){ parts.splice(i,1); continue; }
+    p.x += p.vx*dt; p.y += p.vy*dt;
+    if (p.kind !== 'txt'){ p.vy += 900*dt; p.vx *= .99; }
+    const a = 1 - p.age/p.life;
+    cx.save(); cx.globalAlpha = a;
+    if (p.kind==='coin'){
+      cx.translate(p.x,p.y); cx.scale(Math.cos(p.spin+p.age*12),1);
+      cx.fillStyle='#ffcf33'; cx.beginPath(); cx.arc(0,0,p.r,0,7); cx.fill();
+      cx.strokeStyle='#b8860b'; cx.lineWidth=1.5; cx.stroke();
+    } else if (p.kind==='star'){ cx.restore(); sparkle(p.x,p.y,p.r*1.2,a); continue; }
+    else {
+      cx.font='800 28px system-ui,sans-serif'; cx.textAlign='center'; cx.fillStyle='#fff';
+      cx.strokeStyle='#0008'; cx.lineWidth=5; cx.strokeText(p.txt,p.x,p.y); cx.fillText(p.txt,p.x,p.y);
+    }
+    cx.restore();
+  }
+
+  // indice : flèche vers le trésor le plus proche
+  if (best && now < hintUntil){
+    const l = qRot(qConj(q), best.d);
+    if (bestA > LEVELS[level].v1){
+      let vx = l[0], vy = -l[1];
+      if (Math.hypot(vx,vy) < 1e-3) vx = 1;
+      const a = Math.atan2(vy,vx), m = 70;
+      const ex = W/2 + Math.cos(a)*Math.min(W/2-m, H/2-m-60), ey = H/2 + Math.sin(a)*Math.min(W/2-m, H/2-m-60);
+      cx.save(); cx.translate(ex,ey); cx.rotate(a);
+      cx.globalAlpha = .7 + .3*Math.sin(now/120);
+      cx.fillStyle='#ffd23f'; cx.strokeStyle='#0008'; cx.lineWidth=3;
+      cx.beginPath(); cx.moveTo(28,0); cx.lineTo(-14,-20); cx.lineTo(-6,0); cx.lineTo(-14,20); cx.closePath(); cx.stroke(); cx.fill();
+      cx.restore();
+    }
+  }
+
+  // détecteur
+  if (ready && playing){
+    const heat = best ? Math.max(0, 1 - bestA/150) : 0;
+    $('heatFill').style.width = (heat*100).toFixed(1)+'%';
+    $('heatLbl').textContent = !best ? '—' : bestA>110?t('h0'):bestA>65?t('h1'):bestA>38?t('h2'):bestA>18?t('h3'):t('h4');
+    if (best && actx && sound && now > nextTick){
+      beep(500 + heat*700, .04, 'square', .035 + heat*.05);
+      nextTick = now + 120 + Math.pow(1-heat,1.6)*1300;
+    }
+    $('clock').textContent = fmt(now - startT);
+    const cd = Math.ceil((hintReady - now)/1000);
+    $('bHint').disabled = cd > 0;
+    $('bHint').title = cd > 0 ? t('hintCd').replace('{s}',cd) : '🧭';
+  } else if (!ready && playing){
+    $('heatLbl').textContent = t('calib');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const fmt = ms => { const s = Math.max(0,Math.floor(ms/1000)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+function updHud(){
+  $('found').textContent = treasures.filter(o=>o.found).length + '/' + treasures.length;
+  $('score').textContent = score;
+}
+let msgTimer = 0;
+function say(txt, ms=1800){ const m=$('msg'); m.textContent=txt; m.style.opacity=1; clearTimeout(msgTimer); msgTimer=setTimeout(()=>m.style.opacity=0, ms); }
+
+// ---------- Toucher / glisser ----------
+let down = null;
+cv.addEventListener('pointerdown', e => { down = {x:e.clientX, y:e.clientY, moved:0}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  down.moved += Math.abs(dx)+Math.abs(dy);
+  down.x = e.clientX; down.y = e.clientY;
+  if (mode === 'drag'){ yaw += dx/F; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy/F)); }
+});
+cv.addEventListener('pointerup', e => { if (down && down.moved < 12) tap(e.clientX, e.clientY); down = null; });
+addEventListener('keydown', e => {
+  if (mode !== 'drag') return;
+  const s = .06;
+  if (e.key==='ArrowLeft') yaw += s; else if (e.key==='ArrowRight') yaw -= s;
+  else if (e.key==='ArrowUp') pitch = Math.min(1.4,pitch+s); else if (e.key==='ArrowDown') pitch = Math.max(-1.4,pitch-s);
+});
+
+function tap(x,y){
+  if (!playing || !ready) return;
+  let hit = null, hd = 1e9;
+  for (const o of treasures){
+    if (o.found || !o.p || !o.p.front || o.vis < .35) continue;
+    const d = Math.hypot(o.p.x-x, o.p.y-y);
+    if (d < o.r*1.6 + 24 && d < hd){ hit = o; hd = d; }
+  }
+  if (!hit) return;
+  hit.found = true; hit.openT = performance.now();
+  score += hit.ty.pts;
+  const big = hit.ty.k !== 'chest';
+  burst(hit.p.x, hit.p.y, big);
+  floatText(hit.p.x, hit.p.y - hit.r*1.4, '+'+hit.ty.pts+' '+t(hit.ty.k));
+  chime(big);
+  if (navigator.vibrate) navigator.vibrate(big?[40,40,80]:60);
+  updHud();
+  if (treasures.every(o=>o.found)) { endT = performance.now(); playing = false; setTimeout(finish, 1500); }
+}
+
+// ---------- Indice ----------
+$('bHint').onclick = () => {
+  const now = performance.now();
+  if (!playing || now < hintReady) return;
+  hintUntil = now + 3500; hintReady = now + 15000;
+  score = Math.max(0, score - 5); updHud();
+  beep(440,.15,'sine',.1); beep(660,.2,'sine',.1,.12);
+};
+$('bSound').onclick = () => { sound = !sound; $('bSound').textContent = sound ? '🔊' : '🔇'; };
+
+// ---------- Photo ----------
+$('bShot').onclick = () => {
+  const c = document.createElement('canvas'); c.width = W*DPR; c.height = H*DPR;
+  const g = c.getContext('2d');
+  if (video.style.display !== 'none' && video.videoWidth){
+    const vr = video.videoWidth/video.videoHeight, cr = W/H;
+    let sw = video.videoWidth, sh = video.videoHeight, sx = 0, sy = 0;
+    if (vr > cr){ sw = sh*cr; sx = (video.videoWidth-sw)/2; } else { sh = sw/cr; sy = (video.videoHeight-sh)/2; }
+    g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  } else {
+    const bg = g.createRadialGradient(c.width/2, 0, 0, c.width/2, 0, c.height); bg.addColorStop(0,'#2f4d86'); bg.addColorStop(1,'#0b1020');
+    g.fillStyle = bg; g.fillRect(0,0,c.width,c.height);
+  }
+  g.drawImage(cv, 0, 0);
+  g.font = `700 ${16*DPR}px system-ui,sans-serif`; g.fillStyle = '#fff'; g.shadowColor='#000'; g.shadowBlur=6;
+  g.fillText(`🗺️ ${t('title')} · ${score} ${t('score').toLowerCase()}`, 14*DPR, c.height - 18*DPR);
+  const url = c.toDataURL('image/png');
+  $('shotImg').src = url; $('shotDl').href = url;
+  $('sShot').hidden = false;
+  beep(1200,.05,'square',.08); beep(800,.08,'square',.06,.05);
+};
+$('shotClose').onclick = () => $('sShot').hidden = true;
+
+// ---------- Démarrage ----------
+let stream = null, oriListening = false;
+document.querySelectorAll('#diff button').forEach(b => b.onclick = () => {
+  level = b.dataset.d; document.querySelectorAll('#diff button').forEach(x => x.classList.toggle('on', x===b));
+});
+$('lang').onclick = () => { lang = lang==='fr'?'zh':'fr'; try{localStorage.setItem('artresor.lang',lang);}catch(e){} applyLang(); };
+
+async function startCamera(){
+  if (stream) return true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
+    video.srcObject = stream; video.style.display = 'block';
+    await video.play().catch(()=>{});
+    return true;
+  } catch(e){ console.warn(e); return false; }
+}
+async function startOrientation(){
+  if (oriListening) return;
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      await DeviceOrientationEvent.requestPermission(); // iOS : refus => aucun événement, on reste en mode glisser
+    }
+  } catch(e){}
+  addEventListener('deviceorientation', onOri);
+  oriListening = true;
+}
+
+$('bStart').onclick = async () => {
+  try { actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); } catch(e){}
+  // iOS : la permission d'orientation doit être demandée tout de suite dans le geste
+  const oriP = startOrientation();
+  const camOk = await startCamera();
+  await oriP;
+  $('sStart').hidden = true;
+  newGame(camOk);
+};
+
+function newGame(camOk){
+  score = 0; parts = []; treasures = []; ready = false; playing = true;
+  hintUntil = 0; hintReady = performance.now() + 8000;
+  updHud();
+  $('heatFill').style.width = '0%';
+  // on attend un peu pour savoir si le gyroscope répond
+  const t0 = performance.now();
+  const wait = () => {
+    if (mode === 'gyro' || performance.now() - t0 > 900){
+      makeTreasures(); ready = true; startT = performance.now();
+      if (camOk === false) say(t('noCam'), 2600);
+      else if (mode === 'drag') say(t('drag'), 2400);
+      return;
+    }
+    setTimeout(wait, 60);
+  };
+  wait();
+}
+
+function finish(){
+  const ms = endT - startT, key = 'artresor.best.'+level;
+  let best = null, rec = false;
+  try { best = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e){}
+  if (!best || score > best.score || (score === best.score && ms < best.ms)){ best = {score, ms}; rec = true; try{localStorage.setItem(key, JSON.stringify(best));}catch(e){} }
+  $('eScore').textContent = score; $('eTime').textContent = fmt(ms);
+  $('eBest').textContent = best.score;
+  $('eRec').textContent = rec ? t('newRec') : '';
+  $('sEnd').hidden = false;
+  chime(true);
+}
+$('bAgain').onclick = () => { $('sEnd').hidden = true; newGame(); };
+$('bMenu').onclick = () => { $('sEnd').hidden = true; playing = false; ready = false; treasures = []; $('sStart').hidden = false; };
+
+applyLang();
+if (/[?&]debug\b/.test(location.search)) window.__ar = { get treasures(){return treasures;}, get q(){return q;}, fwd:forward, get mode(){return mode;}, tap, get score(){return score;} };
+})();
+</script>
+</body>
+</html>
