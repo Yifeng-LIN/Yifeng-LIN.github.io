@@ -1,0 +1,1383 @@
+<title>照片建框架 RC</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* Layout: drafting-table split — left rail holds photo + inputs, right is the model sheet with tabs. */
+:root {
+  --bg: #efede8; --panel: #fbfaf7; --ink: #1c2226; --muted: #5b646b; --line: #d5d1c8; --soft: #e6e2da;
+  --rebar: #a8331d; --steel: #2d5b86; --ok: #2c7a4b; --warn: #a86d12; --bad: #b3261e; --sel: #d98a1c;
+  --conc: #b9b2a3; --slab: #9fb2c4;
+  --f-head: "IBM Plex Sans Condensed", "Noto Sans SC", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Noto Sans SC", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14171a; --panel: #1b1f23; --ink: #e7e4de; --muted: #9aa2a9; --line: #30363b; --soft: #252a2f;
+  --rebar: #e0674c; --steel: #77a7d6; --ok: #5cb57f; --warn: #d9a03f; --bad: #ef6b5f; --sel: #f0a63a;
+  --conc: #8a8577; --slab: #5d7387; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14171a; --panel: #1b1f23; --ink: #e7e4de; --muted: #9aa2a9; --line: #30363b; --soft: #252a2f;
+  --rebar: #e0674c; --steel: #77a7d6; --ok: #5cb57f; --warn: #d9a03f; --bad: #ef6b5f; --sel: #f0a63a;
+  --conc: #8a8577; --slab: #5d7387; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 40px }
+h1, h2, h3 { font-family: var(--f-head); text-wrap: balance; margin: 0 }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 0 auto 14px; max-width: 1400px }
+.top h1 { font-size: 26px; font-weight: 700; letter-spacing: .01em }
+.top p { margin: 0; color: var(--muted); max-width: 70ch }
+.app { display: grid; gap: 16px; max-width: 1400px; margin: 0 auto; grid-template-columns: 1fr }
+@media (min-width: 980px) { .app { grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); align-items: start } }
+.rail { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px }
+.card h2 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 10px }
+.step { font-family: var(--f-mono); font-size: 11px; color: var(--panel); background: var(--ink); border-radius: 3px; padding: 1px 6px; letter-spacing: .04em }
+.btns { display: flex; flex-wrap: wrap; gap: 8px }
+button, .btn { font: 500 13px var(--f-body); border-radius: 5px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); padding: 8px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px }
+button:hover { border-color: var(--muted) }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px }
+button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+button:disabled { opacity: .5; cursor: default }
+.photo-drop { border: 1.5px dashed var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 10px }
+.thumbs { display: flex; gap: 8px; flex-wrap: wrap }
+.thumbs figure { margin: 0; position: relative; width: 92px; height: 70px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); background: var(--soft) }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; display: block }
+.thumbs button { position: absolute; top: 2px; right: 2px; padding: 0 6px; font-size: 12px; line-height: 18px; border-radius: 3px }
+textarea, input, select { font: 13px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; width: 100%; min-width: 0 }
+textarea { resize: vertical; min-height: 54px }
+.status { font-size: 12.5px; color: var(--muted); min-height: 1.4em; white-space: pre-wrap; word-break: break-word }
+.status.err { color: var(--bad) }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px }
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.field label, .lbl { font-size: 11.5px; color: var(--muted); letter-spacing: .02em }
+.full { grid-column: 1 / -1 }
+.unit { font-family: var(--f-mono); font-size: 11px; color: var(--muted) }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden }
+.seg label { padding: 6px 10px; cursor: pointer; font-size: 13px; border-right: 1px solid var(--line); user-select: none }
+.seg label:last-child { border-right: 0 }
+.seg input { position: absolute; opacity: 0; width: 0; height: 0 }
+.seg label:has(input:checked) { background: var(--ink); color: var(--panel) }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--sel) }
+.toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer }
+.toggle input { width: auto }
+.assume { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted) }
+.assume li { margin: 2px 0 }
+details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 4px }
+.sheet { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-width: 0 }
+.kpi b { display: block; font: 600 20px var(--f-mono); font-variant-numeric: tabular-nums }
+.kpi span { font-size: 11.5px; color: var(--muted) }
+.kpi.bad b { color: var(--bad) } .kpi.good b { color: var(--ok) }
+.viewer { position: relative; height: clamp(320px, 58vh, 640px); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
+.viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab }
+.vbar { position: absolute; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 16px) }
+.vbar button { padding: 5px 9px; font-size: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent) }
+.vbar button[aria-pressed="true"] { background: var(--ink); color: var(--panel) }
+.legend { position: absolute; right: 8px; bottom: 8px; font-size: 11.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 4px 8px; border-radius: 4px }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px }
+.hint { position: absolute; left: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted) }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); white-space: nowrap }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--rebar); font-weight: 600 }
+.pane { background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px; padding: 14px; min-width: 0 }
+.member-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 10px }
+.member-head h3 { font-size: 18px }
+.pill { font: 500 11.5px var(--f-mono); padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor }
+.pill.ok { color: var(--ok) } .pill.bad { color: var(--bad) }
+.mgrid { display: grid; gap: 14px; grid-template-columns: 1fr }
+@media (min-width: 720px) { .mgrid { grid-template-columns: 300px minmax(0, 1fr) } }
+.secs { display: flex; flex-wrap: wrap; gap: 10px }
+.secs svg { background: var(--bg); border-radius: 4px; border: 1px solid var(--line) }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px }
+dl.kv dt { color: var(--muted) } dl.kv dd { margin: 0; font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+.checks { margin: 8px 0 0; padding-left: 18px; color: var(--bad); font-size: 12.5px }
+.tablewrap { overflow-x: auto; max-height: 460px; overflow-y: auto }
+table { border-collapse: collapse; font-size: 12.5px; width: 100%; font-variant-numeric: tabular-nums }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap }
+th { font-weight: 600; color: var(--muted); position: sticky; top: 0; background: var(--panel) }
+td.mono { font-family: var(--f-mono) }
+tr.fail td { color: var(--bad) }
+tbody tr { cursor: pointer } tbody tr:hover td { background: var(--soft) }
+.diag { overflow-x: auto }
+.diag svg { display: block; min-width: 560px; width: 100% }
+.export { display: grid; gap: 12px; grid-template-columns: 1fr }
+@media (min-width: 760px) { .export { grid-template-columns: 1fr 1fr } }
+.export .card { display: flex; flex-direction: column; gap: 8px }
+.export p, .export ol { margin: 0; font-size: 13px; color: var(--muted) }
+.export ol { padding-left: 18px }
+code { font-family: var(--f-mono); font-size: 12px; background: var(--soft); padding: 1px 4px; border-radius: 3px }
+.note { font-size: 12px; color: var(--muted) }
+.warnbox { font-size: 12px; color: var(--muted); border-left: 3px solid var(--warn); padding: 6px 10px; background: var(--soft); border-radius: 0 4px 4px 0 }
+.tag-example { font: 500 11px var(--f-mono); color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; padding: 0 5px; margin-left: 6px }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+</style>
+<header class="top">
+  <h1>照片建框架 RC</h1>
+  <p>拍一张建筑照片，Claude 识别轴网和层高，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
+</header>
+
+<main class="app">
+  <aside class="rail">
+    <section class="card" aria-labelledby="h-photo">
+      <h2 id="h-photo"><span class="step">1</span>照片识别</h2>
+      <div class="photo-drop" id="drop">
+        <div class="btns">
+          <button class="primary" id="btnCam" type="button"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>拍照</button>
+          <button id="btnPick" type="button">选择图片</button>
+          <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
+          <input id="filePick" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="field">
+          <label for="notes">补充说明（可选）</label>
+          <textarea id="notes" rows="2" placeholder="例：3 层住宅，层高 3 m，进深约 9 m，按 GB 规范，7 度设防"></textarea>
+        </div>
+        <div class="btns">
+          <button class="primary" id="btnAI" type="button" disabled>识别并建模</button>
+          <button id="btnStop" type="button" hidden>停止</button>
+        </div>
+        <div class="status" id="aiStatus">可拍正面 + 侧面两张，识别更准。照片中的门、窗、楼层用于估算尺寸。</div>
+      </div>
+      <ul class="assume" id="assume"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-geo">
+      <h2 id="h-geo"><span class="step">2</span>结构模型 <span class="tag-example" id="exampleTag">示例</span></h2>
+      <div class="grid2">
+        <div class="field full"><label for="proj">项目名称</label><input id="proj" type="text"></div>
+        <div class="field full"><label for="spx">x 向跨度 <span class="unit">m，逗号分隔</span></label><input id="spx" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="spy">y 向跨度 <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="sth">各层层高（自下而上） <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <div class="field"><label for="colb">柱 b×h <span class="unit">mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="bxs">x 向梁 b×h</label><input id="bxs" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="bys">y 向梁 b×h</label><input id="bys" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="slab">板厚 <span class="unit">mm</span></label><input id="slab" type="number" step="10" min="80"></div>
+        <div class="field"><label for="code">规范</label><select id="code"><option value="EC2">Eurocode 2</option><option value="GB50010">GB 50010</option></select></div>
+        <div class="field"><label for="conc">混凝土</label><select id="conc"></select></div>
+        <div class="field"><label for="steel">钢筋</label><select id="steel"></select></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-load">
+      <h2 id="h-load"><span class="step">3</span>荷载</h2>
+      <label class="toggle"><input type="checkbox" id="grav" checked> 计算重力荷载（自重 + 面层 + 活载）</label>
+      <div class="grid2" style="margin-top:8px">
+        <div class="field"><label for="fin">楼面面层 <span class="unit">kPa</span></label><input id="fin" type="number" step="0.1"></div>
+        <div class="field"><label for="live">楼面活载 <span class="unit">kPa</span></label><input id="live" type="number" step="0.1"></div>
+        <div class="field"><label for="rfin">屋面面层 <span class="unit">kPa</span></label><input id="rfin" type="number" step="0.1"></div>
+        <div class="field"><label for="rlive">屋面活载 <span class="unit">kPa</span></label><input id="rlive" type="number" step="0.1"></div>
+        <div class="field full"><label for="fac">外墙线荷载 <span class="unit">kN/m，作用于周边梁</span></label><input id="fac" type="number" step="0.5"></div>
+      </div>
+      <div style="margin-top:10px" class="lbl" id="latLbl">横向力</div>
+      <div class="seg" role="radiogroup" aria-labelledby="latLbl" style="margin-top:4px">
+        <label><input type="radio" name="lat" value="none">无</label>
+        <label><input type="radio" name="lat" value="seismic" checked>地震</label>
+        <label><input type="radio" name="lat" value="wind">风</label>
+      </div>
+      <div style="display:flex;gap:14px;margin-top:8px" id="dirBox">
+        <label class="toggle"><input type="checkbox" id="dx" checked> x 向</label>
+        <label class="toggle"><input type="checkbox" id="dy" checked> y 向</label>
+      </div>
+      <div class="grid2" style="margin-top:8px" id="seisBox">
+        <div class="field" data-ec><label for="ag">a<sub>g</sub>/g</label><input id="ag" type="number" step="0.01"></div>
+        <div class="field" data-ec><label for="qf">性能系数 q</label><input id="qf" type="number" step="0.1"></div>
+        <div class="field" data-gb><label for="amax">α<sub>max</sub></label><select id="amax"><option value="0.04">6 度 0.05g · 0.04</option><option value="0.08" selected>7 度 0.10g · 0.08</option><option value="0.12">7 度 0.15g · 0.12</option><option value="0.16">8 度 0.20g · 0.16</option><option value="0.24">8 度 0.30g · 0.24</option><option value="0.32">9 度 0.40g · 0.32</option></select></div>
+      </div>
+      <div class="grid2" style="margin-top:8px" id="windBox" hidden>
+        <div class="field"><label for="wq">基本风压 <span class="unit">kPa</span></label><input id="wq" type="number" step="0.05"></div>
+        <div class="field"><label for="wcf">体型系数 C<sub>f</sub></label><input id="wcf" type="number" step="0.1"></div>
+      </div>
+      <label class="toggle" style="margin-top:10px"><input type="checkbox" id="auto" checked> 不满足时自动加大截面（最多 4 轮）</label>
+      <div class="status" id="runStatus" style="margin-top:6px"></div>
+    </section>
+  </aside>
+
+  <section class="sheet" aria-label="结果">
+    <div class="kpis" id="kpis"></div>
+    <div class="viewer" id="viewer">
+      <canvas id="cv" aria-label="三维模型，拖动旋转，滚轮或双指缩放"></canvas>
+      <div class="vbar">
+        <button type="button" id="vFit">全景</button>
+        <button type="button" id="vRebar" aria-pressed="false">全部钢筋</button>
+        <button type="button" id="vSlab" aria-pressed="true">楼板</button>
+        <button type="button" id="vFocus">聚焦所选</button>
+      </div>
+      <div class="legend"><span><i class="sw" style="background:var(--conc)"></i>满足</span><span><i class="sw" style="background:var(--bad)"></i>不满足</span><span><i class="sw" style="background:var(--sel)"></i>所选</span><span><i class="sw" style="background:var(--rebar)"></i>纵筋</span><span><i class="sw" style="background:var(--steel)"></i>箍筋</span></div>
+      <div class="hint" id="hint">点选构件查看配筋 · 拖动旋转 · Shift/右键平移</div>
+    </div>
+
+    <div>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="member">构件</button>
+        <button role="tab" aria-selected="false" data-tab="moment">弯矩图</button>
+        <button role="tab" aria-selected="false" data-tab="table">配筋表</button>
+        <button role="tab" aria-selected="false" data-tab="calc">荷载与位移</button>
+        <button role="tab" aria-selected="false" data-tab="export">导出 FreeCAD</button>
+      </div>
+      <div class="pane" id="pane-member" role="tabpanel"></div>
+      <div class="pane" id="pane-moment" role="tabpanel" hidden>
+        <div class="field" style="max-width:260px;margin-bottom:10px"><label for="lineSel">框架轴线</label><select id="lineSel"></select></div>
+        <div class="diag" id="diag"></div>
+        <p class="note">ULS 包络弯矩 kNm（蓝：跨中正弯矩，画在梁下；红：支座负弯矩，画在梁上）。</p>
+      </div>
+      <div class="pane" id="pane-table" role="tabpanel" hidden><div class="tablewrap" id="tbl"></div></div>
+      <div class="pane" id="pane-calc" role="tabpanel" hidden></div>
+      <div class="pane" id="pane-export" role="tabpanel" hidden>
+        <div class="export">
+          <div class="card">
+            <h3>FreeCAD 宏（推荐）</h3>
+            <ol>
+              <li>下载宏文件，改名为 <code>rc_frame.FCMacro</code>（或直接复制代码）。</li>
+              <li>FreeCAD → 宏 → 宏… → 选中执行；或粘贴到 视图 → 面板 → Python 控制台。</li>
+              <li>生成 混凝土 / 钢筋 / 楼板 三组对象，并保存 <code>~/rc_frame.FCStd</code>、<code>.step</code>、<code>.ifc</code>。</li>
+            </ol>
+            <div class="btns"><button class="primary" id="dlMacro" type="button">下载宏 (.txt)</button><button id="cpMacro" type="button">复制宏代码</button></div>
+            <div class="status" id="macroStatus"></div>
+          </div>
+          <div class="card">
+            <h3>通过 FreeCAD MCP 让 Claude 直接画</h3>
+            <p>安装 <code>neka-nat/freecad-mcp</code> 插件并在 FreeCAD 中点击 Start RPC Server，在 Claude Code 执行 <code>claude mcp add freecad -- uvx freecad-mcp</code>。然后把下载的 <code>design.json</code> 发给 Claude，说"用 rc-frame-fem skill 在 FreeCAD 里建模"。</p>
+            <div class="btns"><button id="dlDesign" type="button">design.json</button><button id="dlModel" type="button">model.json</button><button id="dlReport" type="button">计算书 .md</button></div>
+            <div class="status" id="dlStatus"></div>
+          </div>
+        </div>
+        <textarea id="fallbackText" rows="8" hidden aria-label="文件内容（下载不可用时手动复制）" style="margin-top:12px;font-family:var(--f-mono);font-size:11.5px"></textarea>
+      </div>
+    </div>
+    <p class="warnbox">初步设计工具：未计二阶效应、扭转、强柱弱梁、节点、基础、锚固搭接与裂缝。照片识别的尺寸为估算值。施工前须由注册结构工程师复核。</p>
+  </section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===== RC frame core: model generation, 3D frame FE (direct stiffness), RC design =====
+// Units: m, kN, kPa; rebar mm. User coords: x,y horizontal, z up.
+const RC = (() => {
+  const GAMMA = 25.0;
+  const EC2_CONC = { "C20/25": [20, 2.2, 30000], "C25/30": [25, 2.6, 31000], "C30/37": [30, 2.9, 33000], "C35/45": [35, 3.2, 34000], "C40/50": [40, 3.5, 35000], "C45/55": [45, 3.8, 36000], "C50/60": [50, 4.1, 37000] };
+  const GB_CONC = { C25: [16.7, 11.9, 1.27, 28000], C30: [20.1, 14.3, 1.43, 30000], C35: [23.4, 16.7, 1.57, 31500], C40: [26.8, 19.1, 1.71, 32500], C45: [29.6, 21.1, 1.80, 33500], C50: [32.4, 23.1, 1.89, 34500] };
+  const EC2_STEEL = { B500A: 500, B500B: 500, B500C: 500 };
+  const GB_STEEL = { HRB400: [400, 360], HRB500: [500, 435] };
+  const BARS = [12, 14, 16, 20, 25, 28, 32];
+  const STIRR = [8, 10, 12];
+  const area = d => Math.PI * d * d / 4;
+
+  function materials(code, conc, steel) {
+    if (code === "EC2") {
+      const [fck, fctm, Ecm] = EC2_CONC[conc] || EC2_CONC["C30/37"];
+      const fyk = EC2_STEEL[steel] || 500;
+      return { code, concrete: EC2_CONC[conc] ? conc : "C30/37", steel: EC2_STEEL[steel] ? steel : "B500B", fck, fcd: fck / 1.5, fctm, fctd: 0.7 * fctm / 1.5, Ec: Ecm, fyk, fyd: fyk / 1.15, fywd: fyk / 1.15, Es: 200000, cover: 0.035, ecu: 0.0035, lam: 0.8, eta: 1.0 };
+    }
+    const [fck, fc, ft, Ec] = GB_CONC[conc] || GB_CONC.C30;
+    const [fyk, fy] = GB_STEEL[steel] || GB_STEEL.HRB400;
+    return { code: "GB50010", concrete: GB_CONC[conc] ? conc : "C30", steel: GB_STEEL[steel] ? steel : "HRB400", fck, fcd: fc, fctm: ft * 1.4, fctd: ft, Ec, fyk, fyd: fy, fywd: Math.min(fy, 360), Es: 200000, cover: fck <= 23 ? 0.03 : 0.025, ecu: 0.0033, lam: 0.8, eta: 1.0 };
+  }
+
+  function combos(code, gravity, latCases, ltype) {
+    const EC = code === "EC2";
+    const [gG, gQ, psi0, psi2, gW, gEG, gEQ] = EC ? [1.35, 1.5, 0.7, 0.3, 1.5, 1.0, 0.3] : [1.3, 1.5, 0.7, 0.5, 1.5, 1.3, 0.65];
+    const uls = {}, sls = {};
+    if (gravity) { uls.ULS_G = { G: gG, Q: gQ }; sls.SLS_char = { G: 1, Q: 1 }; }
+    for (const c of latCases) for (const [s, t] of [[1, "+"], [-1, "-"]]) {
+      const n = c + t;
+      if (ltype === "wind") {
+        if (gravity) {
+          uls[`ULS_${n}_Q`] = { G: gG, Q: gQ, [c]: s * gW * 0.6 };
+          uls[`ULS_${n}_W`] = { G: gG, Q: gQ * psi0, [c]: s * gW };
+          uls[`ULS_${n}_Gfav`] = { G: 1, [c]: s * gW };
+        } else uls[`ULS_${n}`] = { [c]: s * gW };
+        sls[`SLS_${n}`] = Object.assign(gravity ? { G: 1, Q: psi0 } : {}, { [c]: s });
+      } else {
+        const o = { [c]: s * (EC ? 1.0 : 1.4) };
+        if (gravity) Object.assign(o, { G: gEG, Q: gEQ });
+        uls[`ULS_${n}`] = o;
+        sls[`SLS_${n}`] = Object.assign(gravity ? { G: 1, Q: psi2 } : {}, { [c]: s });
+      }
+    }
+    return { uls, sls, psi2 };
+  }
+
+  function seismicCs(code, lat) {
+    if (lat.Cs != null && lat.Cs !== "") return +lat.Cs;
+    if (code === "EC2") return (+lat.ag_g || 0.1) * (+lat.S || 1.2) * 2.5 / (+lat.q || 3.9) * 0.85;
+    return (+lat.alpha_max || 0.08) * 0.85;
+  }
+
+  // ---------------------------------------------------------------- model
+  function buildFrame(cfg) {
+    const xs = cfg.grid.x.map(Number), ys = cfg.grid.y.map(Number), zs = cfg.grid.levels.map(Number);
+    const sec = cfg.sections || {};
+    const col = sec.column || { b: 0.4, h: 0.4 }, bx = sec.beam_x || sec.beam || { b: 0.3, h: 0.5 }, by = sec.beam_y || sec.beam || { b: 0.3, h: 0.5 };
+    const omit = new Set(cfg.omit || []), over = cfg.member_overrides || {};
+    const members = {};
+    const add = (m) => { if (omit.has(m.name)) return; if (over[m.name]) { m.b = +over[m.name].b || m.b; m.h = +over[m.name].h || m.h; } m.length = Math.hypot(m.j[0] - m.i[0], m.j[1] - m.i[1], m.j[2] - m.i[2]); members[m.name] = m; };
+    for (let iz = 1; iz < zs.length; iz++) {
+      ys.forEach((y, iy) => xs.forEach((x, ix) => add({ name: `C${ix}_${iy}_${iz}`, kind: "column", i: [x, y, zs[iz - 1]], j: [x, y, zs[iz]], b: +col.b, h: +col.h, level: iz, ni: [ix, iy, iz - 1], nj: [ix, iy, iz], line: `X=${x}/Y=${y}` })));
+      ys.forEach((y, iy) => { for (let ix = 0; ix < xs.length - 1; ix++) add({ name: `BX${ix}_${iy}_${iz}`, kind: "beam_x", i: [xs[ix], y, zs[iz]], j: [xs[ix + 1], y, zs[iz]], b: +bx.b, h: +bx.h, level: iz, ni: [ix, iy, iz], nj: [ix + 1, iy, iz], line: `Y=${y}` }); });
+      xs.forEach((x, ix) => { for (let iy = 0; iy < ys.length - 1; iy++) add({ name: `BY${ix}_${iy}_${iz}`, kind: "beam_y", i: [x, ys[iy], zs[iz]], j: [x, ys[iy + 1], zs[iz]], b: +by.b, h: +by.h, level: iz, ni: [ix, iy, iz], nj: [ix, iy + 1, iz], line: `X=${x}` }); });
+    }
+    const nodes = {};
+    for (const m of Object.values(members)) for (const [k, p] of [[m.ni, m.i], [m.nj, m.j]]) nodes[k.join("_")] = { key: k.join("_"), idx: k, p };
+    return { cfg, xs, ys, zs, members, nodes };
+  }
+
+  // ---------------------------------------------------------------- FE
+  function localAxes(m) {
+    const d = [m.j[0] - m.i[0], m.j[1] - m.i[1], m.j[2] - m.i[2]], L = m.length;
+    const ex = d.map(v => v / L);
+    let ey;
+    if (m.kind === "column") ey = [1, 0, 0];  // local y = global x  -> Mz bends across b (x dim)
+    else ey = [0, 0, 1];                       // beams: local y up
+    const ez = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
+    return [ex, ey, ez];
+  }
+
+  function sectionProps(m, k) {
+    const b = m.b, h = m.h, A = b * h;
+    let Iz, Iy;
+    if (m.kind === "column") { Iz = h * b ** 3 / 12; Iy = b * h ** 3 / 12; } else { Iz = b * h ** 3 / 12; Iy = h * b ** 3 / 12; }
+    const a = Math.max(b, h), c = Math.min(b, h);
+    const J = a * c ** 3 * (1 / 3 - 0.21 * c / a * (1 - c ** 4 / (12 * a ** 4)));
+    return { A, Iy: Iy * k, Iz: Iz * k, J: J * k };
+  }
+
+  function kLocal(E, G, A, Iy, Iz, J, L) {
+    const k = Array.from({ length: 12 }, () => new Float64Array(12));
+    const set = (i, j, v) => { k[i][j] += v; if (i !== j) k[j][i] += v; };
+    const EA = E * A / L, GJ = G * J / L;
+    set(0, 0, EA); set(0, 6, -EA); set(6, 6, EA);
+    set(3, 3, GJ); set(3, 9, -GJ); set(9, 9, GJ);
+    const z12 = 12 * E * Iz / L ** 3, z6 = 6 * E * Iz / L ** 2, z4 = 4 * E * Iz / L, z2 = 2 * E * Iz / L;
+    set(1, 1, z12); set(1, 5, z6); set(1, 7, -z12); set(1, 11, z6);
+    set(5, 5, z4); set(5, 7, -z6); set(5, 11, z2);
+    set(7, 7, z12); set(7, 11, -z6); set(11, 11, z4);
+    const y12 = 12 * E * Iy / L ** 3, y6 = 6 * E * Iy / L ** 2, y4 = 4 * E * Iy / L, y2 = 2 * E * Iy / L;
+    set(2, 2, y12); set(2, 4, -y6); set(2, 8, -y12); set(2, 10, -y6);
+    set(4, 4, y4); set(4, 8, y6); set(4, 10, y2);
+    set(8, 8, y12); set(8, 10, y6); set(10, 10, y4);
+    return k;
+  }
+
+  // piecewise-linear transverse load pieces [x1,x2,w1,w2] (w in local +y) -> equivalent nodal loads
+  const GP = [[-0.7745966692414834, 0.5555555555555556], [0, 0.8888888888888888], [0.7745966692414834, 0.5555555555555556]];
+  function equivTransverse(pieces, L) {
+    let F = [0, 0, 0, 0];
+    for (const [x1, x2, w1, w2] of pieces) {
+      const h = (x2 - x1) / 2, c = (x1 + x2) / 2;
+      for (const [g, wt] of GP) {
+        const x = c + g * h, q = w1 + (w2 - w1) * (x - x1) / (x2 - x1 || 1), s = x / L;
+        const N = [1 - 3 * s * s + 2 * s ** 3, L * (s - 2 * s * s + s ** 3), 3 * s * s - 2 * s ** 3, L * (-s * s + s ** 3)];
+        for (let i = 0; i < 4; i++) F[i] += N[i] * q * wt * h;
+      }
+    }
+    return F; // [Fy_i, Mz_i, Fy_j, Mz_j]
+  }
+  // integrals of load from 0..x: Q(x)=∫q, Mq(x)=∫(x-s)q ds
+  function loadIntegrals(pieces, x) {
+    let Q = 0, M = 0;
+    for (const [x1, x2, w1, w2] of pieces) {
+      if (x <= x1) continue;
+      const b = Math.min(x, x2), slope = (w2 - w1) / ((x2 - x1) || 1);
+      const qa = w1, qb = w1 + slope * (b - x1), len = b - x1;
+      const F = (qa + qb) / 2 * len;
+      const xc = len > 0 ? x1 + len * (qa + 2 * qb) / (3 * (qa + qb || 1e-12)) : x1;
+      const xcen = Math.abs(qa + qb) < 1e-12 ? x1 + len / 2 : xc;
+      Q += F; M += F * (x - xcen);
+    }
+    return [Q, M];
+  }
+
+  function solveBanded(n, bw, entries, rhsList) {
+    // symmetric positive definite banded Cholesky. band[i][k] = K[i][i+k], k=0..bw
+    const W = bw + 1, A = new Float64Array(n * W);
+    for (const [i, j, v] of entries) { const a = Math.min(i, j), b = Math.max(i, j); A[a * W + (b - a)] += v; }
+    for (let i = 0; i < n; i++) {
+      // A[i][i..] already reduced by previous rows
+      let d = A[i * W];
+      if (!(d > 1e-12)) throw new Error("结构不稳定（刚度矩阵奇异）：请检查是否缺少柱或梁。");
+      d = Math.sqrt(d); A[i * W] = d;
+      const lim = Math.min(bw, n - 1 - i);
+      for (let k = 1; k <= lim; k++) A[i * W + k] /= d;
+      for (let k = 1; k <= lim; k++) {
+        const lik = A[i * W + k]; if (lik === 0) continue;
+        const r = i + k;
+        for (let m = k; m <= lim; m++) A[r * W + (m - k)] -= lik * A[i * W + m];
+      }
+    }
+    return rhsList.map(b0 => {
+      const y = Float64Array.from(b0);
+      for (let i = 0; i < n; i++) { y[i] /= A[i * W]; const lim = Math.min(bw, n - 1 - i); for (let k = 1; k <= lim; k++) y[i + k] -= A[i * W + k] * y[i]; }
+      for (let i = n - 1; i >= 0; i--) { const lim = Math.min(bw, n - 1 - i); let s = y[i]; for (let k = 1; k <= lim; k++) s -= A[i * W + k] * y[i + k]; y[i] = s / A[i * W]; }
+      return y;
+    });
+  }
+
+  function analyze(fr, opts) {
+    const cfg = fr.cfg, code = cfg.code === "GB50010" ? "GB50010" : "EC2";
+    const mat = materials(code, cfg.concrete, cfg.steel);
+    const gravity = opts.gravity, ltype = opts.lateral, dirs = opts.dirs;
+    const E = mat.Ec * 1000, G = E / 2.4;
+    const cracked = (cfg.options || {}).cracked !== false;
+    const xs = fr.xs, ys = fr.ys, zs = fr.zs, top = zs.length - 1;
+    const loads = cfg.loads || {}, slab = cfg.slab || {}, t = +slab.thickness || 0.15;
+    const omitPanels = new Set((slab.omit_panels || []).map(p => p.join("_")));
+    const gk = iz => t * GAMMA + (+(iz === top ? loads.roof_finishes_kPa : loads.finishes_kPa) || (iz === top ? 2.0 : 1.5));
+    const qk = iz => { const v = iz === top ? loads.roof_live_kPa : loads.live_kPa; return v == null || v === "" ? (iz === top ? 1.0 : 2.0) : +v; };
+
+    // DOF numbering: base nodes fixed
+    const nodeList = Object.values(fr.nodes).sort((a, b) => (a.idx[2] - b.idx[2]) || (a.idx[1] - b.idx[1]) || (a.idx[0] - b.idx[0]));
+    let ndof = 0;
+    for (const nd of nodeList) { nd.fixed = nd.idx[2] === 0; nd.dof = nd.fixed ? null : [0, 1, 2, 3, 4, 5].map(k => ndof + k); if (!nd.fixed) ndof += 6; }
+    const caseNames = ["G", "Q"];
+    // member load pieces per case
+    const mload = {};  // name -> {G:{tr:[],ax:0}, Q:{...}}
+    const W = {}, Qlev = {};
+    for (let iz = 1; iz < zs.length; iz++) { W[iz] = 0; Qlev[iz] = 0; }
+    for (const n in fr.members) mload[n] = { G: { tr: [], ax: 0 }, Q: { tr: [], ax: 0 } };
+    const addPieces = (name, pieces, cs) => { if (!mload[name]) return; for (const p of pieces) mload[name][cs].tr.push([p[0], p[1], -p[2], -p[3]]); };
+    const edge = (L, a, peak) => L <= a + 1e-9 ? [[0, L / 2, 0, peak], [L / 2, L, peak, 0]] : [[0, a / 2, 0, peak], [a / 2, L - a / 2, peak, peak], [L - a / 2, L, peak, 0]];
+    for (let iz = 1; iz < zs.length; iz++) for (let iy = 0; iy < ys.length - 1; iy++) for (let ix = 0; ix < xs.length - 1; ix++) {
+      if (omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
+      const lx = xs[ix + 1] - xs[ix], ly = ys[iy + 1] - ys[iy], a = Math.min(lx, ly);
+      for (const [cs, q] of [["G", gk(iz)], ["Q", qk(iz)]]) {
+        const ex = edge(lx, a, q * a / 2), ey = edge(ly, a, q * a / 2);
+        addPieces(`BX${ix}_${iy}_${iz}`, ex, cs); addPieces(`BX${ix}_${iy + 1}_${iz}`, ex, cs);
+        addPieces(`BY${ix}_${iy}_${iz}`, ey, cs); addPieces(`BY${ix + 1}_${iy}_${iz}`, ey, cs);
+      }
+      W[iz] += gk(iz) * lx * ly; Qlev[iz] += qk(iz) * lx * ly;
+    }
+    const facade = +loads.facade_line_kN_m || 0;
+    for (const m of Object.values(fr.members)) {
+      if (m.kind === "column") {
+        const w = m.b * m.h * GAMMA; mload[m.name].G.ax = -w; // along local x (up) -> downward = negative
+        W[m.level] += w * m.length / 2; if (m.level - 1 >= 1) W[m.level - 1] += w * m.length / 2;
+      } else {
+        let w = m.b * Math.max(m.h - t, 0) * GAMMA;
+        const onEdge = (m.kind === "beam_x" && (m.i[1] === ys[0] || m.i[1] === ys[ys.length - 1])) || (m.kind === "beam_y" && (m.i[0] === xs[0] || m.i[0] === xs[xs.length - 1]));
+        if (onEdge && m.level !== top) w += facade;
+        mload[m.name].G.tr.push([0, m.length, -w, -w]); W[m.level] += w * m.length;
+      }
+    }
+    const cmb0 = combos(code, gravity, [], ltype);
+    const levelW = {}; for (const iz in W) levelW[iz] = W[iz] + cmb0.psi2 * Qlev[iz];
+    const levelNodes = {}; for (let iz = 1; iz < zs.length; iz++) levelNodes[iz] = nodeList.filter(n => n.idx[2] === iz);
+    const nodal = {}; // case -> Float64Array
+    const lat = cfg.lateral || {};
+    const latCases = [], latForces = {};
+    let latInfo = null;
+    if (ltype === "seismic") {
+      const Cs = seismicCs(code, lat), Wt = Object.values(levelW).reduce((a, b) => a + b, 0), V = Cs * Wt;
+      let den = 0; for (const iz in levelW) den += levelW[iz] * (zs[iz] - zs[0]);
+      for (const d of dirs) {
+        const c = "E" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        for (const iz in levelW) latForces[c][iz] = V * levelW[iz] * (zs[iz] - zs[0]) / den;
+      }
+      latInfo = { Cs, W: Wt, V };
+    } else if (ltype === "wind") {
+      const qp = +lat.q_kPa || 0.8, cf = +lat.Cf || 1.3;
+      for (const d of dirs) {
+        const c = "W" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        const width = d === "x" ? ys[ys.length - 1] - ys[0] : xs[xs.length - 1] - xs[0];
+        for (let iz = 1; iz < zs.length; iz++) {
+          const below = (zs[iz] - zs[iz - 1]) / 2, above = iz < top ? (zs[iz + 1] - zs[iz]) / 2 : (+lat.parapet_m || 0);
+          latForces[c][iz] = qp * cf * width * (below + above);
+        }
+      }
+      latInfo = { q_kPa: qp, Cf: cf };
+    }
+    const allCases = caseNames.concat(latCases);
+    for (const c of allCases) nodal[c] = new Float64Array(ndof);
+    for (const c of latCases) for (const iz in latForces[c]) {
+      const ns = levelNodes[iz], f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
+      for (const nd of ns) nodal[c][nd.dof[k]] += f;
+    }
+
+    // assemble
+    const entries = []; let bw = 0;
+    const elem = {};
+    for (const m of Object.values(fr.members)) {
+      const sp = sectionProps(m, cracked ? (m.kind === "column" ? 0.7 : 0.5) : 1);
+      const kl = kLocal(E, G, sp.A, sp.Iy, sp.Iz, sp.J, m.length);
+      const R = localAxes(m);
+      // T (12x12) blocks of R; k_g = T^T k T
+      const kg = Array.from({ length: 12 }, () => new Float64Array(12));
+      const tmp = Array.from({ length: 12 }, () => new Float64Array(12));
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { // tmp = k * T
+        const bj = Math.floor(j / 3), cj = j % 3; let s = 0;
+        for (let r = 0; r < 3; r++) s += kl[i][bj * 3 + r] * R[r][cj];
+        tmp[i][j] = s;
+      }
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { // kg = T^T * tmp
+        const bi = Math.floor(i / 3), ci = i % 3; let s = 0;
+        for (let r = 0; r < 3; r++) s += R[r][ci] * tmp[bi * 3 + r][j];
+        kg[i][j] = s;
+      }
+      const ni = fr.nodes[m.ni.join("_")], nj = fr.nodes[m.nj.join("_")];
+      const map = [];
+      for (const nd of [ni, nj]) for (let k = 0; k < 6; k++) map.push(nd.dof ? nd.dof[k] : -1);
+      for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; for (let b = a; b < 12; b++) { if (map[b] < 0 || kg[a][b] === 0) continue; entries.push([map[a], map[b], kg[a][b]]); bw = Math.max(bw, Math.abs(map[a] - map[b])); } }
+      // equivalent nodal loads
+      const feq = {};
+      for (const c of caseNames) {
+        const L = m.length, ml = mload[m.name][c];
+        const f = new Float64Array(12);
+        if (ml.tr.length) { const [a, b, cc, d] = equivTransverse(ml.tr, L); f[1] = a; f[5] = b; f[7] = cc; f[11] = d; }
+        if (ml.ax) { f[0] += ml.ax * L / 2; f[6] += ml.ax * L / 2; }
+        feq[c] = f;
+        for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; const bi = Math.floor(a / 3), ci = a % 3; let s = 0; for (let r = 0; r < 3; r++) s += R[r][ci] * f[bi * 3 + r]; nodal[c][map[a]] += s; }
+      }
+      elem[m.name] = { kl, R, map, feq, L: m.length };
+    }
+    // entries for diag duplicates: handled by summation in solver (both triangles not duplicated since b>=a)
+    const disp = solveBanded(ndof, bw, entries, allCases.map(c => nodal[c]));
+    const D = {}; allCases.forEach((c, i) => D[c] = disp[i]);
+
+    // member end forces per case (local)
+    const npt = 21;
+    const caseRes = {}; // member -> case -> {N[], V[], M[], My_end, Mz_end}
+    for (const m of Object.values(fr.members)) {
+      const e = elem[m.name]; caseRes[m.name] = {};
+      for (const c of allCases) {
+        const dg = e.map.map(k => k < 0 ? 0 : D[c][k]);
+        const dl = new Float64Array(12);
+        for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) { let s = 0; for (let q = 0; q < 3; q++) s += e.R[r][q] * dg[b * 3 + q]; dl[b * 3 + r] = s; }
+        const f = new Float64Array(12);
+        for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
+        const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
+        const M = [], V = [], N = [];
+        for (let k = 0; k < npt; k++) {
+          const x = e.L * k / (npt - 1), [Q, Mq] = loadIntegrals(tr, x);
+          M.push(-f[5] + f[1] * x + Mq);   // sagging positive (beams)
+          V.push(f[1] + Q);
+          N.push(f[0] + ax * x);           // compression positive
+        }
+        caseRes[m.name][c] = { M, V, N, Mz: [-f[5], f[11]], My: [f[4], -f[10]], Vz: Math.max(Math.abs(f[2]), Math.abs(f[8])) };
+      }
+    }
+    const cmb = combos(code, gravity, latCases, ltype);
+    const lin = (name, fac, key) => {
+      const out = new Array(caseRes[name].G[key].length).fill(0);
+      for (const c in fac) { const a = caseRes[name][c][key]; for (let i = 0; i < a.length; i++) out[i] += fac[c] * a[i]; }
+      return out;
+    };
+    const res = { members: {}, drift: {}, meta: { code, mat, gravity, lateral: ltype, dirs, combos: cmb.uls, sls: cmb.sls, levelW, latForces, latInfo } };
+    for (const m of Object.values(fr.members)) {
+      const r = { kind: m.kind, combos: {} };
+      for (const [cn, fac] of Object.entries(cmb.uls)) {
+        const M = lin(m.name, fac, "M"), V = lin(m.name, fac, "V"), N = lin(m.name, fac, "N");
+        if (m.kind === "column") {
+          const Mz = lin(m.name, fac, "Mz"), My = lin(m.name, fac, "My"), Vz = Object.entries(fac).reduce((s, [c, f]) => s + Math.abs(f) * caseRes[m.name][c].Vz, 0);
+          r.combos[cn] = { N_max_comp: Math.max(Math.max(...N), 0), N_min_comp: Math.min(...N), M_b: Math.max(...Mz.map(Math.abs)), M_h: Math.max(...My.map(Math.abs)), V: Math.max(Math.max(...V.map(Math.abs)), Vz) };
+        } else {
+          r.combos[cn] = { M_sag: Math.max(Math.max(...M), 0), M_hog_i: Math.max(-M[0], 0), M_hog_j: Math.max(-M[M.length - 1], 0), V: Math.max(...V.map(Math.abs)), diagram: M };
+        }
+      }
+      res.members[m.name] = r;
+    }
+    // SLS beam deflection (G+Q) using nodal + local cubic: approx from mid displacement relative to chord
+    // storey drift
+    for (const [cn, fac] of Object.entries(cmb.sls)) {
+      if (cn === "SLS_char") continue;
+      const rows = []; let prev = [0, 0];
+      for (let iz = 1; iz < zs.length; iz++) {
+        const ns = levelNodes[iz]; let ux = 0, uy = 0;
+        for (const nd of ns) for (const c in fac) { ux += fac[c] * D[c][nd.dof[0]]; uy += fac[c] * D[c][nd.dof[1]]; }
+        ux /= ns.length; uy /= ns.length;
+        const h = zs[iz] - zs[iz - 1];
+        rows.push({ level: iz, ux: ux * 1000, uy: uy * 1000, ratio: Math.max(Math.abs(ux - prev[0]), Math.abs(uy - prev[1])) / h });
+        prev = [ux, uy];
+      }
+      res.drift[cn] = rows;
+    }
+    // reactions check: sum vertical of ULS_G = sum of applied loads
+    res.D = D; res.nodeList = nodeList;
+    return res;
+  }
+
+  // ---------------------------------------------------------------- design
+  const xlimRatio = mat => mat.code === "EC2" ? 0.45 : (mat.fyk >= 500 ? 0.482 : 0.518) / mat.lam;
+  function flexureAs(Mk, b, d, mat, d2 = 50) {
+    const M = Math.abs(Mk) * 1e6; if (M < 1e-6) return [0, 0];
+    const { lam, eta, fcd, fyd } = mat, xl = xlimRatio(mat) * d;
+    const Ml = eta * fcd * b * lam * xl * (d - lam * xl / 2);
+    if (M <= Ml) { const y = d - Math.sqrt(Math.max(d * d - 2 * M / (eta * fcd * b), 0)); const z = Math.min(d - y / 2, 0.95 * d); return [M / (fyd * z), 0]; }
+    const As2 = (M - Ml) / (fyd * (d - d2));
+    return [Ml / (fyd * (d - lam * xl / 2)) + As2, As2];
+  }
+  const beamAsMin = (b, h, d, mat) => mat.code === "EC2" ? Math.max(0.26 * mat.fctm / mat.fyk * b * d, 0.0013 * b * d) : Math.max(0.002, 0.45 * mat.fctd / mat.fyd) * b * h;
+  function chooseBars(As, b, cover, dst) {
+    let best = null;
+    for (const phi of BARS) {
+      const clear = Math.max(phi, 25), nfit = Math.floor((b - 2 * cover - 2 * dst + clear) / (phi + clear));
+      if (nfit < 2) continue;
+      for (let layers = 1; layers <= 2; layers++) {
+        const n = Math.max(2, Math.ceil(As / area(phi)));
+        if (n <= nfit * layers) { const key = layers * 1e9 + n * area(phi); if (!best || key < best.key) best = { key, n, d: phi, layers, As: Math.round(n * area(phi)) }; break; }
+      }
+    }
+    if (best) delete best.key;
+    return best;
+  }
+  function stirrups(Vk, b, d, h, Asl, mat, seismic, legs = 2) {
+    const V = Math.abs(Vk) * 1e3, { fck, fcd, fywd, fyk } = mat;
+    let VRdc, VRdmax, Asw, smax;
+    if (mat.code === "EC2") {
+      const k = Math.min(1 + Math.sqrt(200 / d), 2), rho = Math.min(Asl / (b * d), 0.02);
+      VRdc = Math.max(0.12 * k * Math.cbrt(100 * rho * fck), 0.035 * k ** 1.5 * Math.sqrt(fck)) * b * d;
+      let cot = 2.5; const nu1 = 0.6 * (1 - fck / 250);
+      VRdmax = b * 0.9 * d * nu1 * fcd / (cot + 1 / cot);
+      if (V > VRdmax) { cot = 1; VRdmax = b * 0.9 * d * nu1 * fcd / 2; }
+      Asw = Math.max(V > VRdc ? V / (0.9 * d * fywd * cot) : 0, 0.08 * Math.sqrt(fck) / fyk * b);
+      smax = Math.min(0.75 * d, 300);
+    } else {
+      VRdc = 0.7 * mat.fctd * b * d; VRdmax = 0.25 * fcd * b * d;
+      Asw = Math.max(V > VRdc ? (V - VRdc) / (fywd * d) : 0, 0.24 * mat.fctd / fywd * b);
+      smax = h <= 500 ? 200 : h <= 800 ? 250 : 300;
+    }
+    let phi, s;
+    for (phi of STIRR) { s = Math.floor(Math.min(legs * area(phi) / Math.max(Asw, 1e-9), smax) / 25) * 25; if (s >= 100) break; }
+    s = Math.max(s, 75);
+    let sEnd = s, endLen = 0;
+    if (seismic) { sEnd = Math.max(Math.floor(Math.min(s, h / 4, 150) / 25) * 25, 75); endLen = Math.max(1.5 * h, 500); }
+    return { d: phi, legs, s_mid: s, s_end: sEnd, end_len: Math.round(endLen), VEd: V / 1e3, VRdc: VRdc / 1e3, VRdmax: VRdmax / 1e3, ok: V <= VRdmax };
+  }
+  function designBeam(m, env, mat, seismic) {
+    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, dst = 10, d = h - cover - dst - 10;
+    const out = { checks: [], ok: true, bars: {} };
+    const Asmin = beamAsMin(b, h, d, mat), Asmax = 0.04 * b * h;
+    for (const [key, M] of [["bottom", env.M_sag], ["top_i", env.M_hog_i], ["top_j", env.M_hog_j]]) {
+      const [As1, As2] = flexureAs(M, b, d, mat), As = Math.max(As1, Asmin);
+      let sel = chooseBars(As, b, cover, dst);
+      if (!sel || As > Asmax) { out.ok = false; out.checks.push(`${key} 需 As=${As.toFixed(0)}mm² 放不下/超4%，需加大截面`); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
+      if (As2 > 0) out.checks.push(`${key} 需受压钢筋 ${As2.toFixed(0)}mm²，建议加高梁`);
+      sel.As_req = Math.round(As); out.bars[key] = sel;
+    }
+    const pt = Math.max(out.bars.top_i.d, out.bars.top_j.d);
+    out.bars.top_cont = { n: 2, d: pt, layers: 1, As: Math.round(2 * area(pt)) };
+    const st = stirrups(env.V, b, d, h, out.bars.bottom.As, mat, seismic);
+    if (!st.ok) { out.ok = false; out.checks.push(`剪力 ${st.VEd.toFixed(0)}kN > VRd,max ${st.VRdmax.toFixed(0)}kN，需加宽`); }
+    Object.assign(out, { d_eff: Math.round(d), stirrups: st, M_sag: env.M_sag, M_hog_i: env.M_hog_i, M_hog_j: env.M_hog_j, V: env.V, extra_top_len: Math.round(m.length * 1000 / (mat.code === "EC2" ? 4 : 3)) });
+    return out;
+  }
+  function columnLayout(b, h, cover, dst, phi, nb, nh) {
+    const a = cover + dst + phi / 2, set = new Map();
+    const xs = Array.from({ length: nb }, (_, i) => -b / 2 + a + i * (b - 2 * a) / (nb - 1));
+    const ys = Array.from({ length: nh }, (_, j) => -h / 2 + a + j * (h - 2 * a) / (nh - 1));
+    const put = (x, y) => set.set(`${x.toFixed(1)},${y.toFixed(1)}`, [+x.toFixed(1), +y.toFixed(1)]);
+    xs.forEach(x => { put(x, ys[0]); put(x, ys[nh - 1]); }); ys.forEach(y => { put(xs[0], y); put(xs[nb - 1], y); });
+    return [...set.values()];
+  }
+  function uniaxialMRd(N, B, Dd, bars, mat) {
+    const { lam, eta, fcd, fyd, Es, ecu } = mat;
+    const forces = x => {
+      const yc = Math.min(lam * x, Dd), Fc = eta * fcd * B * yc; let F = Fc, M = Fc * (Dd / 2 - yc / 2);
+      for (const [di, A] of bars) { let sig = Math.max(Math.min(Es * ecu * (x - di) / x, fyd), -fyd); if (di < yc) sig -= eta * fcd; F += sig * A; M += sig * A * (Dd / 2 - di); }
+      return [F, M];
+    };
+    let lo = 1e-3 * Dd, hi = 1e3 * Dd;
+    if (N > forces(hi)[0] || N < forces(lo)[0]) return null;
+    for (let i = 0; i < 70; i++) { const mid = (lo + hi) / 2; if (forces(mid)[0] < N) lo = mid; else hi = mid; }
+    return forces((lo + hi) / 2)[1];
+  }
+  function columnUtil(Nk, Mb, Mh, b, h, bars, phi, mat) {
+    const A = area(phi), N = Nk * 1e3;
+    const bx = bars.map(([x]) => [b / 2 - x, A]), by = bars.map(([, y]) => [h / 2 - y, A]);
+    const MEb = Math.max(Math.abs(Mb) * 1e6, Math.abs(N) * Math.max(b / 30, 20)), MEh = Math.max(Math.abs(Mh) * 1e6, Math.abs(N) * Math.max(h / 30, 20));
+    const MRb = uniaxialMRd(N, h, b, bx, mat), MRh = uniaxialMRd(N, b, h, by, mat);
+    if (!MRb || !MRh || MRb <= 0 || MRh <= 0) return 9.99;
+    const NRd = b * h * mat.eta * mat.fcd + bars.length * A * mat.fyd, r = Math.max(N, 0) / NRd;
+    const a = r <= 0.1 ? 1 : r >= 1 ? 2 : r <= 0.7 ? 1 + (r - 0.1) / 0.6 * 0.5 : 1.5 + (r - 0.7) / 0.3 * 0.5;
+    return (MEb / MRb) ** a + (MEh / MRh) ** a;
+  }
+  function designColumn(m, envs, mat, seismic) {
+    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, dst = (b <= 400 && h <= 400) ? 8 : 10, Ac = b * h;
+    const rhoMin = mat.code === "EC2" ? (seismic ? 0.01 : 0.002) : (seismic ? 0.007 : 0.006);
+    const Nmax = Math.max(...envs.map(e => e.N_max_comp));
+    const AsMin = Math.max(rhoMin * Ac, mat.code === "EC2" ? 0.1 * Nmax * 1e3 / mat.fyd : 0);
+    const smaxBar = seismic ? 200 : 300, cands = [];
+    for (const phi of [16, 20, 25, 28, 32]) {
+      const a = cover + dst + phi / 2;
+      for (let nb = 2; nb < 8; nb++) for (let nh = 2; nh < 8; nh++) {
+        const sb = (b - 2 * a) / (nb - 1), sh = (h - 2 * a) / (nh - 1);
+        if (sb - phi < Math.max(phi, 25) || sh - phi < Math.max(phi, 25) || sb > smaxBar || sh > smaxBar) continue;
+        const n = 2 * (nb + nh) - 4, As = n * area(phi);
+        if (As < AsMin || As > 0.04 * Ac) continue;
+        cands.push([As, phi, nb, nh]);
+      }
+    }
+    cands.sort((p, q) => p[0] - q[0]);
+    let chosen = null, util = null, gov = null;
+    for (const [As, phi, nb, nh] of cands) {
+      const bars = columnLayout(b, h, cover, dst, phi, nb, nh); let worst = 0, wc = null;
+      for (const e of envs) { for (const N of [e.N_max_comp, e.N_min_comp]) { const u = columnUtil(N, e.M_b, e.M_h, b, h, bars, phi, mat); if (u > worst) { worst = u; wc = e.combo; } } if (worst > 1) break; }
+      if (worst <= 1) { chosen = { phi, nb, nh, bars, As }; util = worst; gov = wc; break; }
+    }
+    const out = { checks: [], ok: !!chosen };
+    if (!chosen) { out.checks.push("配筋率≤4% 无法满足 N-M 相互作用，需加大截面"); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
+    const L = m.length * 1000, lamS = 3.46 * L / Math.min(b, h);
+    if (lamS > 25) out.checks.push(`长细比 λ=${lamS.toFixed(0)}>25，未计二阶效应`);
+    let sTie = Math.floor(Math.min(mat.code === "EC2" ? 20 * chosen.phi : 15 * chosen.phi, Math.min(b, h), mat.code === "EC2" ? 400 : 300) / 25) * 25, sEnd = sTie, endLen = 0;
+    if (seismic) { sEnd = Math.max(Math.floor(Math.min(sTie, 8 * chosen.phi, 150, Math.min(b, h) / 2) / 25) * 25, 75); endLen = Math.max(b, h, L / 6, 500); }
+    const Vmax = Math.max(...envs.map(e => e.V));
+    const st = stirrups(Vmax, Math.min(b, h), Math.max(b, h) - cover - 20, Math.max(b, h), chosen.As / 2, mat, false);
+    const sMid = Math.min(sTie, st.s_mid);
+    Object.assign(out, { bars: { d: chosen.phi, nb: chosen.nb, nh: chosen.nh, n: chosen.bars.length, As: Math.round(chosen.As), rho_pct: +(100 * chosen.As / Ac).toFixed(2), xy: chosen.bars },
+      stirrups: { d: dst, s_mid: sMid, s_end: Math.min(sEnd, sMid), end_len: Math.round(endLen) }, N_max: Nmax, utilisation: util, governing_combo: gov, slenderness: lamS, V: Vmax });
+    return out;
+  }
+  function designAll(fr, res, seismic) {
+    const mat = res.meta.mat, design = {};
+    for (const m of Object.values(fr.members)) {
+      const r = res.members[m.name], cs = Object.entries(r.combos);
+      const base = { name: m.name, kind: m.kind, b: m.b, h: m.h, i: m.i, j: m.j, length: m.length, level: m.level, line: m.line };
+      let d;
+      if (m.kind === "column") d = designColumn(m, cs.map(([c, v]) => Object.assign({ combo: c }, v)), mat, seismic);
+      else {
+        const env = { M_sag: Math.max(...cs.map(([, v]) => v.M_sag)), M_hog_i: Math.max(...cs.map(([, v]) => v.M_hog_i)), M_hog_j: Math.max(...cs.map(([, v]) => v.M_hog_j)), V: Math.max(...cs.map(([, v]) => v.V)) };
+        d = designBeam(m, env, mat, seismic);
+      }
+      design[m.name] = Object.assign(base, d);
+    }
+    // marks
+    const groups = new Map();
+    for (const d of Object.values(design)) {
+      const key = d.kind === "column" ? ["C", d.b, d.h, d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid].join("|")
+        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, Math.max(d.bars.top_i.n, d.bars.top_j.n), d.bars.top_i.d, d.stirrups.s_end, d.stirrups.s_mid].join("|");
+      if (!groups.has(key)) groups.set(key, []); groups.get(key).push(d.name);
+    }
+    const cnt = { C: 0, B: 0 };
+    [...groups.keys()].sort().forEach(k => { const t = k[0]; cnt[t]++; for (const n of groups.get(k)) design[n].mark = (t === "C" ? "KZ" : "KL") + cnt[t]; });
+    return design;
+  }
+
+  function autoSize(cfg, design, step = 0.05) {
+    cfg.member_overrides = cfg.member_overrides || {}; let n = 0;
+    for (const d of Object.values(design)) {
+      if (d.ok) continue; let { b, h } = d;
+      if (d.kind === "column") { b += step; h += step; } else { if (d.checks.join(" ").includes("加宽")) b += step; h += step; }
+      cfg.member_overrides[d.name] = { b: +b.toFixed(3), h: +h.toFixed(3) }; n++;
+    }
+    return n;
+  }
+
+  function run(cfg, opts) {
+    let fr, res, design;
+    const iters = opts.autoSize || 0;
+    for (let it = 0; it <= iters; it++) {
+      fr = buildFrame(cfg);
+      res = analyze(fr, opts);
+      design = designAll(fr, res, opts.lateral === "seismic");
+      const fails = Object.values(design).filter(d => !d.ok).length;
+      if (!fails || it === iters) break;
+      autoSize(cfg, design);
+    }
+    return { fr, res, design };
+  }
+
+  function designPayload(cfg, fr, res, design) {
+    const mat = res.meta.mat, members = {};
+    for (const [n, d] of Object.entries(design)) {
+      const o = Object.assign({}, d); delete o.name; members[n] = o;
+    }
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: (cfg.slab || {}).omit_panels || [], members };
+  }
+
+  return { run, buildFrame, analyze, designAll, designPayload, materials, area };
+})();
+if (typeof module !== "undefined") module.exports = RC;
+
+const MACRO_PY = "\"\"\"RC frame macro generated by the photo-to-RC web tool (design data embedded below).\n\nRuns three ways:\n  1. headless:   RC_DESIGN=out/design.json RC_OUT=out/rc_frame.FCStd freecadcmd freecad_build.py\n  2. GUI macro:  Macro > Macros... > select this file (edit DESIGN_PATH below or set RC_DESIGN)\n  3. FreeCAD MCP: send this file's text to the `execute_code` tool, prefixed with\n                  RC_DESIGN_PATH = r\"/abs/path/design.json\"\n\nCreates: concrete columns / beams / slabs (Part solids, optionally BIM/Arch structures),\nlongitudinal bars and stirrups/ties as one compound per member, groups, colours,\nthen saves .FCStd and exports .step (+ .ifc when the BIM workbench is available).\nAll FreeCAD geometry is in millimetres.\n\"\"\"\nimport json\nimport math\nimport os\n\nimport FreeCAD as App\nimport Part\n\nV = App.Vector\nDESIGN_JSON = r\"\"\"__DESIGN_JSON__\"\"\"\nOUT_PATH = globals().get(\"RC_OUT_PATH\") or os.path.join(os.path.expanduser(\"~\"), \"rc_frame.FCStd\")\nMAKE_IFC = True\nD = json.loads(DESIGN_JSON)\n\nM = 1000.0\ncover = D[\"cover_m\"] * M\nmembers = D[\"members\"]\nlevels = [z * M for z in D[\"grid\"][\"levels\"]]\nxs = [x * M for x in D[\"grid\"][\"x\"]]\nys = [y * M for y in D[\"grid\"][\"y\"]]\nt_slab = D.get(\"slab\", {}).get(\"thickness\", 0.15) * M\n\ndoc = App.newDocument(\"RC_Frame\")\ng_conc = doc.addObject(\"App::DocumentObjectGroup\", \"Concrete\")\ng_reb = doc.addObject(\"App::DocumentObjectGroup\", \"Reinforcement\")\ng_slab = doc.addObject(\"App::DocumentObjectGroup\", \"Slabs\")\nGUI = App.GuiUp\n\n\ndef colour(obj, rgb, transp=0):\n    if GUI and hasattr(obj, \"ViewObject\") and obj.ViewObject:\n        obj.ViewObject.ShapeColor = rgb\n        obj.ViewObject.Transparency = transp\n\n\ndef p3(p):\n    return V(p[0] * M, p[1] * M, p[2] * M)\n\n\n# column dimensions at each plan node (for beam clear spans)\ncol_at = {}\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        key = (round(d[\"i\"][0], 4), round(d[\"i\"][1], 4))\n        col_at[key] = (d[\"b\"] * M, d[\"h\"] * M)\n\n\ndef bar(a, b, phi):\n    v = b - a\n    return Part.makeCylinder(phi / 2, v.Length, a, v.normalize() if v.Length else V(0, 0, 1))\n\n\ndef loop(corners, phi):\n    \"\"\"Closed rectangular stirrup from 4 corner points (centreline).\"\"\"\n    edges = []\n    for k in range(4):\n        a, b = corners[k], corners[(k + 1) % 4]\n        edges.append(bar(a, b, phi))\n    for c in corners:\n        edges.append(Part.makeSphere(phi / 2, c))\n    return edges\n\n\ndef spacing_positions(L, s_end, s_mid, end_len, start=50.0):\n    pos, x = [], start\n    while x <= L - start + 1e-6:\n        pos.append(x)\n        in_end = end_len > 0 and (x < end_len or x > L - end_len)\n        x += s_end if in_end else s_mid\n    return pos\n\n\n# ------------------------------------------------------------------ columns\nfor n, d in members.items():\n    if d[\"kind\"] != \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    base = p3(d[\"i\"])\n    H = (d[\"j\"][2] - d[\"i\"][2]) * M\n    box = Part.makeBox(b, h, H, V(base.x - b / 2, base.y - h / 2, base.z))\n    obj = doc.addObject(\"Part::Feature\", f\"Col_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.80, 0.78, 0.72), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    phi, dst = bb[\"d\"], st[\"d\"]\n    shapes = []\n    z_top = base.z + H\n    for x, y in bb[\"xy\"]:\n        a = V(base.x + x, base.y + y, base.z)\n        shapes.append(bar(a, V(a.x, a.y, z_top), phi))\n    c = cover + dst / 2\n    for z in spacing_positions(H, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        zz = base.z + z\n        cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),\n              V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]\n        shapes += loop(cs, dst)\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- beams\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n    e = (pj - pi).normalize()\n    k = V(0, 0, 1)\n    nrm = k.cross(e)  # horizontal, across the beam\n    ci = col_at.get((round(d[\"i\"][0], 4), round(d[\"i\"][1], 4)), (0, 0))\n    cj = col_at.get((round(d[\"j\"][0], 4), round(d[\"j\"][1], 4)), (0, 0))\n    along_i = ci[0] if d[\"kind\"] == \"beam_x\" else ci[1]\n    along_j = cj[0] if d[\"kind\"] == \"beam_x\" else cj[1]\n    a0 = pi + e * (along_i / 2)\n    a1 = pj - e * (along_j / 2)\n    Lc = (a1 - a0).Length\n\n    def W(u, p, q, origin=a0):\n        \"\"\"local (u along, p across from axis, q up from soffit) -> world\"\"\"\n        return origin + e * u + nrm * p + k * (q - h)\n\n    # concrete box: built in local frame then placed\n    box = Part.makeBox(Lc, b, h)\n    pl = App.Placement()\n    pl.Base = a0 - nrm * (b / 2) - k * h\n    pl.Rotation = App.Rotation(V(1, 0, 0), e)\n    box.Placement = pl\n    obj = doc.addObject(\"Part::Feature\", f\"Beam_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.86, 0.84, 0.78), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    dst = st[\"d\"]\n    shapes = []\n    anch_i = max(along_i - cover - 10, 0)  # bars run into the column core\n    anch_j = max(along_j - cover - 10, 0)\n\n    def row(n_bars, phi, q, u0, u1):\n        a = cover + dst + phi / 2\n        ps = [0.0] if n_bars == 1 else [-b / 2 + a + s * (b - 2 * a) / (n_bars - 1) for s in range(n_bars)]\n        for p in ps:\n            shapes.append(bar(W(u0, p, q), W(u1, p, q), phi))\n\n    bot = bb[\"bottom\"]\n    per = math.ceil(bot[\"n\"] / bot[\"layers\"])\n    left = bot[\"n\"]\n    for L_ in range(bot[\"layers\"]):\n        nb = min(per, left); left -= nb\n        row(nb, bot[\"d\"], cover + dst + bot[\"d\"] / 2 + L_ * (bot[\"d\"] + 25), -anch_i, Lc + anch_j)\n    tc = bb[\"top_cont\"]\n    q_top = h - cover - dst - tc[\"d\"] / 2\n    row(2, tc[\"d\"], q_top, -anch_i, Lc + anch_j)\n    le = d.get(\"extra_top_len\", Lc / 4)\n    for end, u0, u1 in ((\"top_i\", -anch_i, le), (\"top_j\", Lc - le, Lc + anch_j)):\n        t = bb[end]\n        extra = t[\"n\"] - 2\n        if extra > 0:\n            # extra bars placed between the corner bars, second layer if they do not fit\n            a = cover + dst + t[\"d\"] / 2\n            ps = [-b / 2 + a + s * (b - 2 * a) / (t[\"n\"] - 1) for s in range(1, t[\"n\"] - 1)] if t.get(\"layers\", 1) == 1 \\\n                else [-b / 2 + a + s * (b - 2 * a) / max(extra - 1, 1) for s in range(extra)]\n            q = q_top if t.get(\"layers\", 1) == 1 else q_top - t[\"d\"] - 25\n            for p in ps:\n                shapes.append(bar(W(u0, p, q), W(u1, p, q), t[\"d\"]))\n    c = cover + dst / 2\n    for u in spacing_positions(Lc, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]\n        shapes += loop(cs, dst)\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- slabs\nomit = set(tuple(p) for p in D.get(\"omit_panels\", []))\nfor iz in range(1, len(levels)):\n    for iy in range(len(ys) - 1):\n        for ix in range(len(xs) - 1):\n            if (ix, iy, iz) in omit:\n                continue\n            s = Part.makeBox(xs[ix + 1] - xs[ix], ys[iy + 1] - ys[iy], t_slab,\n                             V(xs[ix], ys[iy], levels[iz] - t_slab))\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{ix}_{iy}_{iz}\")\n            o.Shape = s\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\ndoc.recompute()\nos.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)\ndoc.saveAs(OUT_PATH)\nstep_path = os.path.splitext(OUT_PATH)[0] + \".step\"\ntry:\n    import Import\n    Import.export([o for o in doc.Objects if o.isDerivedFrom(\"Part::Feature\")], step_path)\nexcept Exception as ex:  # pragma: no cover\n    print(\"STEP export failed:\", ex)\n\nifc_path = None\nif MAKE_IFC:\n    try:\n        import Arch\n        structs = []\n        for o in list(g_conc.Group) + list(g_slab.Group):\n            s = Arch.makeStructure(o)\n            name = o.Name\n            s.IfcType = \"Column\" if name.startswith(\"Col_\") else (\"Beam\" if name.startswith(\"Beam_\") else \"Slab\")\n            s.Label = o.Label\n            structs.append(s)\n        doc.recompute()\n        import importers.exportIFC as exportIFC\n        ifc_path = os.path.splitext(OUT_PATH)[0] + \".ifc\"\n        exportIFC.export(structs, ifc_path)\n        doc.save()\n    except Exception as ex:\n        ifc_path = None\n        print(\"IFC export skipped:\", ex)\n\nif GUI:\n    import FreeCADGui as Gui\n    Gui.SendMsgToActiveView(\"ViewFit\")\n    Gui.activeDocument().activeView().viewIsometric()\n\nn_obj = len(doc.Objects)\nprint(f\"RC model built: {n_obj} objects -> {OUT_PATH}; STEP -> {step_path}\" + (f\"; IFC -> {ifc_path}\" if ifc_path else \"\"))\n";
+// ===== UI =====
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? "–" : (+v).toFixed(d);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+const SAMPLE = {
+  project: "示例：三层框架住宅", code: "EC2", concrete: "C30/37", steel: "B500B",
+  spans: { x: [4.5, 4.5, 4.0], y: [5.0, 4.0], h: [3.3, 3.0, 3.0] },
+  sections: { column: { b: 0.4, h: 0.4 }, beam_x: { b: 0.3, h: 0.5 }, beam_y: { b: 0.3, h: 0.55 } },
+  slab: { thickness: 0.18 },
+  loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: 2.0, roof_live_kPa: 1.0, facade_line_kN_m: 8 },
+  lateral: { type: "seismic", ag_g: 0.15, q: 3.9, alpha_max: 0.08, q_kPa: 0.8, Cf: 1.3 },
+  assumptions: ["示例数据：拍照或选图后点击“识别并建模”替换为你的建筑"]
+};
+let state = { base: JSON.parse(JSON.stringify(SAMPLE)), result: null, cfgUsed: null, selected: null, line: null, isExample: true };
+
+const CONC = { EC2: ["C20/25", "C25/30", "C30/37", "C35/45", "C40/50", "C45/55", "C50/60"], GB50010: ["C25", "C30", "C35", "C40", "C45", "C50"] };
+const STEEL = { EC2: ["B500A", "B500B", "B500C"], GB50010: ["HRB400", "HRB500"] };
+
+function fillMatSelects(code, conc, steel) {
+  const cs = $("conc"), ss = $("steel");
+  cs.replaceChildren(...CONC[code].map(v => new Option(v, v)));
+  ss.replaceChildren(...STEEL[code].map(v => new Option(v, v)));
+  cs.value = CONC[code].includes(conc) ? conc : (code === "EC2" ? "C30/37" : "C30");
+  ss.value = STEEL[code].includes(steel) ? steel : (code === "EC2" ? "B500B" : "HRB400");
+  document.querySelectorAll("[data-ec]").forEach(e => e.hidden = code !== "EC2");
+  document.querySelectorAll("[data-gb]").forEach(e => e.hidden = code === "EC2");
+}
+const list = s => String(s).split(/[,，\s]+/).map(Number).filter(v => isFinite(v) && v > 0);
+const bxh = (s, def) => { const m = String(s).match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)/); if (!m) return def; return { b: +m[1] / 1000, h: +m[2] / 1000 }; };
+const sbxh = o => `${Math.round(o.b * 1000)}×${Math.round(o.h * 1000)}`;
+
+function writeForm(b) {
+  $("proj").value = b.project || "";
+  $("spx").value = b.spans.x.join(", "); $("spy").value = b.spans.y.join(", "); $("sth").value = b.spans.h.join(", ");
+  $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
+  $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
+  $("code").value = b.code; fillMatSelects(b.code, b.concrete, b.steel);
+  const L = b.loads; $("fin").value = L.finishes_kPa; $("live").value = L.live_kPa; $("rfin").value = L.roof_finishes_kPa; $("rlive").value = L.roof_live_kPa; $("fac").value = L.facade_line_kN_m;
+  const la = b.lateral; document.querySelector(`input[name=lat][value=${la.type || "seismic"}]`).checked = true;
+  $("ag").value = la.ag_g ?? 0.1; $("qf").value = la.q ?? 3.9; $("amax").value = String(la.alpha_max ?? 0.08); $("wq").value = la.q_kPa ?? 0.8; $("wcf").value = la.Cf ?? 1.3;
+  syncLatUI();
+  const ul = $("assume"); ul.replaceChildren(...(b.assumptions || []).map(a => { const li = document.createElement("li"); li.textContent = a; return li; }));
+  $("exampleTag").hidden = !state.isExample;
+}
+function syncLatUI() {
+  const t = document.querySelector("input[name=lat]:checked").value;
+  $("seisBox").hidden = t !== "seismic"; $("windBox").hidden = t !== "wind"; $("dirBox").hidden = t === "none";
+}
+function readForm() {
+  const sx = list($("spx").value), sy = list($("spy").value), sh = list($("sth").value);
+  if (!sx.length || !sy.length || !sh.length) throw new Error("跨度和层高至少各填一个正数。");
+  if (sx.length > 12 || sy.length > 12 || sh.length > 20) throw new Error("模型过大：每向最多 12 跨、20 层。");
+  const cum = a => a.reduce((o, v) => (o.push(+(o[o.length - 1] + v).toFixed(4)), o), [0]);
+  const code = $("code").value, latType = document.querySelector("input[name=lat]:checked").value;
+  const dirs = []; if ($("dx").checked) dirs.push("x"); if ($("dy").checked) dirs.push("y");
+  const cfg = {
+    project: $("proj").value.trim() || "RC frame", code, concrete: $("conc").value, steel: $("steel").value,
+    grid: { x: cum(sx), y: cum(sy), levels: cum(sh) },
+    sections: { column: bxh($("colb").value, { b: .4, h: .4 }), beam_x: bxh($("bxs").value, { b: .3, h: .5 }), beam_y: bxh($("bys").value, { b: .3, h: .5 }) },
+    slab: { thickness: (+$("slab").value || 150) / 1000 },
+    loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
+    lateral: { type: latType, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
+    options: { cracked: true, gravity: $("grav").checked },
+    assumptions: state.base.assumptions || []
+  };
+  const spans = { x: sx, y: sy, h: sh };
+  return { cfg, opts: { gravity: $("grav").checked, lateral: latType === "none" || !dirs.length ? "none" : latType, dirs, autoSize: $("auto").checked ? 4 : 0 }, spans };
+}
+
+let runTimer = null;
+function scheduleRun() { clearTimeout(runTimer); runTimer = setTimeout(runNow, 250); }
+function runNow() {
+  const st = $("runStatus"); st.classList.remove("err");
+  try {
+    const { cfg, opts } = readForm();
+    if (!opts.gravity && opts.lateral === "none") throw new Error("重力与横向力都关闭了，没有可计算的荷载。");
+    const t0 = performance.now();
+    const work = JSON.parse(JSON.stringify(cfg));
+    const out = RC.run(work, opts);
+    const fails = Object.values(out.design).filter(d => !d.ok).length;
+    const grown = Object.keys(work.member_overrides || {}).length;
+    state.result = out; state.cfgUsed = work; state.opts = opts;
+    if (!state.selected || !out.design[state.selected]) state.selected = pickDefault(out.design);
+    st.textContent = `已计算 ${Object.keys(out.design).length} 个构件，用时 ${Math.round(performance.now() - t0)} ms` + (grown ? `；自动加大了 ${grown} 个构件截面` : "") + (fails ? `；仍有 ${fails} 个不满足` : "");
+    renderAll();
+  } catch (e) { st.textContent = e.message || String(e); st.classList.add("err"); }
+}
+function pickDefault(design) {
+  const cols = Object.values(design).filter(d => d.kind === "column" && d.level === 1);
+  cols.sort((a, b) => (b.utilisation || 0) - (a.utilisation || 0));
+  return cols[0] ? cols[0].name : Object.keys(design)[0];
+}
+
+// ---------------------------------------------------------------- KPIs
+function renderKPIs() {
+  const { res, design } = state.result, meta = res.meta;
+  const ds = Object.values(design), fails = ds.filter(d => !d.ok).length;
+  let maxDrift = 0; for (const rows of Object.values(res.drift)) for (const r of rows) maxDrift = Math.max(maxDrift, r.ratio);
+  const conc = ds.reduce((s, d) => s + d.b * d.h * (d.kind === "column" ? d.length : d.length), 0);
+  const steel = ds.reduce((s, d) => s + (d.kind === "column" ? d.bars.As * d.length : (d.bars.bottom.As + d.bars.top_cont.As) * d.length) / 1e6 * 7850, 0);
+  const items = [
+    [meta.latInfo && meta.latInfo.V ? fmt(meta.latInfo.V, 0) + " kN" : meta.lateral === "wind" ? "风" : "—", meta.lateral === "seismic" ? `底部剪力 Cs=${fmt(meta.latInfo.Cs, 3)}` : meta.lateral === "wind" ? "风荷载工况" : "未计横向力"],
+    [maxDrift ? "1/" + Math.round(1 / maxDrift) : "—", "最大层间位移角 (SLS)"],
+    [ds.length, `构件（${ds.filter(d => d.kind === "column").length} 柱 / ${ds.filter(d => d.kind !== "column").length} 梁）`],
+    [fails, fails ? "不满足" : "全部满足", fails ? "bad" : "good"],
+    [fmt(steel / 1000, 1) + " t", `纵筋（不含箍筋）· 梁柱混凝土 ${fmt(conc, 0)} m³`]
+  ];
+  $("kpis").replaceChildren(...items.map(([v, l, c]) => { const d = document.createElement("div"); d.className = "kpi" + (c ? " " + c : ""); const b = document.createElement("b"); b.textContent = v; const s = document.createElement("span"); s.textContent = l; d.append(b, s); return d; }));
+}
+
+// ---------------------------------------------------------------- 3D viewer
+const V = { renderer: null, scene: null, camera: null, group: null, rebarAll: null, rebarSel: null, slabs: null, meshes: {}, target: new THREE.Vector3(), r: 30, th: -0.9, ph: 1.05, showAll: false, showSlab: true, dirty: true };
+const toThree = p => new THREE.Vector3(p[0], p[2], -p[1]);
+function initViewer() {
+  const cv = $("cv");
+  V.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  V.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  V.scene = new THREE.Scene();
+  V.camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2000);
+  V.scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.85));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(30, 50, 20); V.scene.add(dl);
+  new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.updateProjectionMatrix(); V.dirty = true; }).observe(cv);
+  // orbit
+  const pts = new Map(); let lastPinch = 0, moved = 0, downPos = null, panMode = false;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPos = [e.clientX, e.clientY]; panMode = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
+  cv.addEventListener("contextmenu", e => e.preventDefault());
+  cv.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return;
+    const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py;
+    pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (lastPinch) { V.r = Math.min(Math.max(V.r * lastPinch / d, 1), 400); } lastPinch = d;
+    } else if (panMode) {
+      const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3();
+      V.camera.matrix.extractBasis(right, up, new THREE.Vector3());
+      V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s);
+    } else { V.th -= dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
+    V.dirty = true;
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) lastPinch = 0; cv.style.cursor = "grab"; if (moved < 6 && downPos && e.type === "pointerup") pick(e); };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", e => { e.preventDefault(); V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * 0.0012), 1), 400); V.dirty = true; }, { passive: false });
+  cv.addEventListener("dblclick", fitView);
+  const loop = () => { if (V.dirty) { placeCamera(); V.renderer.render(V.scene, V.camera); V.dirty = false; } requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  new MutationObserver(() => { if (state.result) buildScene(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state.result && buildScene());
+}
+function placeCamera() {
+  const t = V.target, r = V.r;
+  V.camera.position.set(t.x + r * Math.sin(V.ph) * Math.cos(V.th), t.y + r * Math.cos(V.ph), t.z + r * Math.sin(V.ph) * Math.sin(V.th));
+  V.camera.lookAt(t);
+}
+function fitView() {
+  const { fr } = state.result, xs = fr.xs, ys = fr.ys, zs = fr.zs;
+  const c = [(xs[0] + xs[xs.length - 1]) / 2, (ys[0] + ys[ys.length - 1]) / 2, (zs[0] + zs[zs.length - 1]) / 2];
+  V.target.copy(toThree(c));
+  V.r = Math.hypot(xs[xs.length - 1] - xs[0], ys[ys.length - 1] - ys[0], zs[zs.length - 1] - zs[0]) * 1.35 + 2;
+  V.th = -0.95; V.ph = 1.1; V.dirty = true;
+}
+function focusSel() {
+  const d = state.result.design[state.selected]; if (!d) return;
+  V.target.copy(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2]));
+  V.r = Math.max(d.length * 1.6, 3); V.dirty = true;
+}
+function colorOf(name) { return new THREE.Color(css(name) || "#999"); }
+function memberBox(d) {
+  const { fr } = state.result;
+  const colAt = (p) => { const n = Object.values(state.result.design).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b, n.h] : [0, 0]; };
+  if (d.kind === "column") {
+    const g = new THREE.BoxGeometry(d.b, d.length, d.h); const c = toThree([d.i[0], d.i[1], (d.i[2] + d.j[2]) / 2]); return [g, c, 0];
+  }
+  const ci = colAt(d.i), cj = colAt(d.j), ax = d.kind === "beam_x" ? 0 : 1;
+  const a0 = d.i[ax] + (ax ? ci[1] : ci[0]) / 2, a1 = d.j[ax] - (ax ? cj[1] : cj[0]) / 2, Lc = Math.max(a1 - a0, 0.05);
+  const mid = d.i.slice(); mid[ax] = (a0 + a1) / 2; mid[2] = d.i[2] - d.h / 2;
+  const g = ax === 0 ? new THREE.BoxGeometry(Lc, d.h, d.b) : new THREE.BoxGeometry(d.b, d.h, Lc);
+  return [g, toThree(mid), 0];
+}
+function buildScene() {
+  const { fr, design } = state.result;
+  if (V.group) V.scene.remove(V.group);
+  V.group = new THREE.Group(); V.meshes = {};
+  const sel = state.selected, conc = colorOf("--conc"), bad = colorOf("--bad"), selc = colorOf("--sel");
+  for (const d of Object.values(design)) {
+    const [g, c] = memberBox(d);
+    const isSel = d.name === sel;
+    const mat = new THREE.MeshStandardMaterial({ color: isSel ? selc : d.ok ? conc : bad, roughness: 0.9, metalness: 0, transparent: true, opacity: (V.showAll || isSel) ? 0.28 : 0.92 });
+    const m = new THREE.Mesh(g, mat); m.position.copy(c); m.userData.name = d.name; V.group.add(m); V.meshes[d.name] = m;
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: colorOf("--muted"), transparent: true, opacity: 0.35 }));
+    edges.position.copy(c); V.group.add(edges);
+  }
+  // slabs
+  V.slabs = new THREE.Group();
+  const t = (state.cfgUsed.slab || {}).thickness || 0.15, slabMat = new THREE.MeshStandardMaterial({ color: colorOf("--slab"), transparent: true, opacity: 0.18, depthWrite: false });
+  for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
+    const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(lx, t, ly), slabMat);
+    m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - t / 2])); V.slabs.add(m);
+  }
+  V.slabs.visible = V.showSlab; V.group.add(V.slabs);
+  // ground grid
+  const span = Math.max(fr.xs[fr.xs.length - 1], fr.ys[fr.ys.length - 1]) + 6;
+  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), colorOf("--line"), colorOf("--line"));
+  grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); V.group.add(grid);
+  // rebar
+  const names = V.showAll ? Object.keys(design) : [sel];
+  V.group.add(rebarMesh(names.filter(Boolean)));
+  V.scene.add(V.group); V.dirty = true;
+}
+// rebar segments in world coords (m): [[p1,p2,r,type]]  type 0 = bar, 1 = stirrup
+function rebarSegments(d) {
+  const mat = state.result.res.meta.mat, cover = mat.cover * 1000, segs = [];
+  const S = (a, b, phi, ty) => segs.push([a, b, Math.max(phi / 2000, 0.006), ty]);
+  const spacing = (L, se, sm, el, st = 50) => { const p = []; let x = st; while (x <= L - st + 1e-6) { p.push(x); x += (el > 0 && (x < el || x > L - el)) ? se : sm; } return p; };
+  if (d.kind === "column") {
+    const b = d.b * 1000, h = d.h * 1000, H = d.length * 1000, st = d.stirrups, c = cover + st.d / 2;
+    const P = (x, y, z) => [d.i[0] + x / 1000, d.i[1] + y / 1000, d.i[2] + z / 1000];
+    for (const [x, y] of d.bars.xy) S(P(x, y, 0), P(x, y, H), d.bars.d, 0);
+    for (const z of spacing(H, st.s_end, st.s_mid, st.end_len)) {
+      const cs = [P(-b / 2 + c, -h / 2 + c, z), P(b / 2 - c, -h / 2 + c, z), P(b / 2 - c, h / 2 - c, z), P(-b / 2 + c, h / 2 - c, z)];
+      for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], st.d, 1);
+    }
+    return segs;
+  }
+  const des = state.result.design;
+  const colAt = p => { const n = Object.values(des).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b * 1000, n.h * 1000] : [0, 0]; };
+  const b = d.b * 1000, h = d.h * 1000, ax = d.kind === "beam_x" ? 0 : 1;
+  const ci = colAt(d.i), cj = colAt(d.j), ai = ax ? ci[1] : ci[0], aj = ax ? cj[1] : cj[0];
+  const Lc = d.length * 1000 - ai / 2 - aj / 2, st = d.stirrups, dst = st.d, bb = d.bars;
+  // local: u along (from face i), p across (+ = left of direction), q up from soffit
+  const P = (u, p, q) => { const o = d.i.slice(); o[ax] += (ai / 2 + u) / 1000; const across = ax === 0 ? 1 : 0; o[across] += (ax === 0 ? p : -p) / 1000; o[2] = d.i[2] - (h - q) / 1000; return o; };
+  const anchI = Math.max(ai - cover - 10, 0), anchJ = Math.max(aj - cover - 10, 0);
+  const row = (n, phi, q, u0, u1) => { const a = cover + dst + phi / 2; const ps = n === 1 ? [0] : Array.from({ length: n }, (_, s) => -b / 2 + a + s * (b - 2 * a) / (n - 1)); for (const p of ps) S(P(u0, p, q), P(u1, p, q), phi, 0); };
+  const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
+  for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; row(k, bot.d, cover + dst + bot.d / 2 + L * (bot.d + 25), -anchI, Lc + anchJ); }
+  const tc = bb.top_cont, qTop = h - cover - dst - tc.d / 2; row(2, tc.d, qTop, -anchI, Lc + anchJ);
+  const le = d.extra_top_len;
+  for (const [end, u0, u1] of [["top_i", -anchI, le], ["top_j", Lc - le, Lc + anchJ]]) {
+    const t = bb[end], extra = t.n - 2; if (extra <= 0) continue;
+    const a = cover + dst + t.d / 2;
+    const ps = (t.layers || 1) === 1 ? Array.from({ length: t.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (t.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
+    const q = (t.layers || 1) === 1 ? qTop : qTop - t.d - 25;
+    for (const p of ps) S(P(u0, p, q), P(u1, p, q), t.d, 0);
+  }
+  const c = cover + dst / 2;
+  for (const u of spacing(Lc, st.s_end, st.s_mid, st.end_len)) {
+    const cs = [P(u, -b / 2 + c, c), P(u, b / 2 - c, c), P(u, b / 2 - c, h - c), P(u, -b / 2 + c, h - c)];
+    for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], dst, 1);
+  }
+  return segs;
+}
+function rebarMesh(names) {
+  const segs = []; for (const n of names) segs.push(...rebarSegments(state.result.design[n]));
+  const grp = new THREE.Group();
+  for (const ty of [0, 1]) {
+    const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1);
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: colorOf(ty ? "--steel" : "--rebar"), roughness: 0.6 }), ss.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0);
+    ss.forEach(([a, b, r], k) => {
+      const A = toThree(a), B = toThree(b), dir = B.clone().sub(A), L = dir.length() || 1e-6;
+      q.setFromUnitVectors(yAxis, dir.clone().normalize());
+      m.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, L, r)); im.setMatrixAt(k, m);
+    });
+    grp.add(im);
+  }
+  return grp;
+}
+function pick(e) {
+  const cv = $("cv"), rect = cv.getBoundingClientRect();
+  const v = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  const rc = new THREE.Raycaster(); rc.setFromCamera(v, V.camera);
+  const hit = rc.intersectObjects(Object.values(V.meshes))[0];
+  if (hit) select(hit.object.userData.name);
+}
+function select(name) { state.selected = name; buildScene(); renderMember(); showTab("member"); }
+
+// ---------------------------------------------------------------- section SVG
+function sectionSVG(d, where) {
+  const W = 230, Hh = 256, b = d.b * 1000, h = d.h * 1000, mat = state.result.res.meta.mat, cover = mat.cover * 1000;
+  const s = Math.min((W - 70) / b, (Hh - 110) / h), cx = W / 2 + 8, cy = 28 + (Hh - 110) / 2 + 8;
+  const X = x => (cx + x * s).toFixed(1), Y = y => (cy - y * s).toFixed(1);
+  const st = d.stirrups, dst = st.d, c = cover + dst / 2;
+  let bars = [], label = "";
+  if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = `${d.bars.n}Φ${d.bars.d}  箍Φ${dst}@${st.s_end}/${st.s_mid}`; }
+  else {
+    const bb = d.bars, sup = where === "support";
+    const row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
+    const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
+    for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; bars.push(...row(k, bot.d, -h / 2 + cover + dst + bot.d / 2 + L * (bot.d + 25))); }
+    const top = sup ? (bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j) : bb.top_cont;
+    const tper = Math.ceil(top.n / (top.layers || 1)); left = top.n;
+    for (let L = 0; L < (top.layers || 1); L++) { const k = Math.min(tper, left); left -= k; bars.push(...row(k, top.d, h / 2 - cover - dst - top.d / 2 - L * (top.d + 25))); }
+    label = `上${top.n}Φ${top.d} 下${bot.n}Φ${bot.d}  箍Φ${dst}@${sup ? st.s_end : st.s_mid}`;
+  }
+  const r = Math.max(2 * s * dst, 3);
+  const parts = [
+    `<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${d.mark} 截面">`,
+    `<text x="${W / 2}" y="16" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)" font-family="var(--f-head)">${d.mark} ${d.kind === "column" ? "柱截面" : where === "support" ? "支座截面" : "跨中截面"}</text>`,
+    `<rect x="${X(-b / 2)}" y="${Y(h / 2)}" width="${(b * s).toFixed(1)}" height="${(h * s).toFixed(1)}" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.2"/>`,
+    `<rect x="${X(-b / 2 + c)}" y="${Y(h / 2 - c)}" width="${((b - 2 * c) * s).toFixed(1)}" height="${((h - 2 * c) * s).toFixed(1)}" rx="${r.toFixed(1)}" fill="none" stroke="var(--steel)" stroke-width="${Math.max(dst * s, 1.4).toFixed(1)}"/>`,
+    ...bars.map(([x, y, phi]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="${Math.max(phi * s / 2, 2.2).toFixed(1)}" fill="var(--rebar)" stroke="var(--ink)" stroke-width="0.5"/>`),
+    `<line x1="${X(-b / 2)}" x2="${X(b / 2)}" y1="${+Y(-h / 2) + 12}" y2="${+Y(-h / 2) + 12}" stroke="var(--muted)" stroke-width="0.8"/>`,
+    `<text x="${cx}" y="${+Y(-h / 2) + 25}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)">${Math.round(b)}</text>`,
+    `<line x1="${+X(-b / 2) - 12}" x2="${+X(-b / 2) - 12}" y1="${Y(h / 2)}" y2="${Y(-h / 2)}" stroke="var(--muted)" stroke-width="0.8"/>`,
+    `<text x="${+X(-b / 2) - 16}" y="${cy}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)" transform="rotate(-90 ${+X(-b / 2) - 16} ${cy})">${Math.round(h)}</text>`,
+    `<text x="${W / 2}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${label}</text>`,
+    `</svg>`];
+  return parts.join("");
+}
+
+// ---------------------------------------------------------------- panes
+function kvList(rows) {
+  const dl = document.createElement("dl"); dl.className = "kv";
+  for (const [k, v] of rows) { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); }
+  return dl;
+}
+function renderMember() {
+  const pane = $("pane-member"), d = state.result.design[state.selected];
+  if (!d) { pane.textContent = "点选三维模型中的构件。"; return; }
+  const head = document.createElement("div"); head.className = "member-head";
+  const h3 = document.createElement("h3"); h3.textContent = `${d.mark} · ${d.name}`;
+  const kind = document.createElement("span"); kind.className = "note"; kind.textContent = `${d.kind === "column" ? "柱" : d.kind === "beam_x" ? "x 向梁" : "y 向梁"} ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} mm · L=${fmt(d.length, 2)} m · 第 ${d.level} 层 · ${d.line}`;
+  const pill = document.createElement("span"); pill.className = "pill " + (d.ok ? "ok" : "bad"); pill.textContent = d.ok ? "满足" : "不满足";
+  head.append(h3, pill, kind);
+  const grid = document.createElement("div"); grid.className = "mgrid";
+  const secs = document.createElement("div"); secs.className = "secs";
+  secs.innerHTML = d.kind === "column" ? sectionSVG(d, "col") : sectionSVG(d, "support") + sectionSVG(d, "mid");
+  let rows;
+  if (d.kind === "column") {
+    rows = [["最大轴力 N", fmt(d.N_max, 1) + " kN"], ["纵筋", `${d.bars.n}Φ${d.bars.d}  As=${d.bars.As} mm²  ρ=${d.bars.rho_pct}%`], ["箍筋", `Φ${d.stirrups.d} @${d.stirrups.s_end}（加密区 ${d.stirrups.end_len} mm）/ @${d.stirrups.s_mid}`],
+      ["N-M 利用率", d.utilisation != null ? fmt(d.utilisation, 2) : "—"], ["控制组合", d.governing_combo || "—"], ["长细比 λ", fmt(d.slenderness, 0)], ["最大剪力", fmt(d.V, 1) + " kN"]];
+  } else {
+    const bb = d.bars, st = d.stirrups;
+    rows = [["M+ 跨中", fmt(d.M_sag, 1) + " kNm"], ["M− 左/右支座", `${fmt(d.M_hog_i, 1)} / ${fmt(d.M_hog_j, 1)} kNm`], ["V 最大", fmt(d.V, 1) + " kN"],
+      ["底筋", `${bb.bottom.n}Φ${bb.bottom.d}（需 ${bb.bottom.As_req} mm²）`], ["左支座面筋", `${bb.top_i.n}Φ${bb.top_i.d}（需 ${bb.top_i.As_req}）`], ["右支座面筋", `${bb.top_j.n}Φ${bb.top_j.d}（需 ${bb.top_j.As_req}）`],
+      ["通长面筋", `2Φ${bb.top_cont.d}；附加筋伸出支座 ${d.extra_top_len} mm`], ["箍筋", `Φ${st.d} @${st.s_end}/${st.s_mid}（${st.legs} 肢）`], ["受剪", `VRd,c ${fmt(st.VRdc, 0)} · VRd,max ${fmt(st.VRdmax, 0)} kN`]];
+  }
+  const right = document.createElement("div"); right.append(kvList(rows));
+  if (d.checks.length) { const ul = document.createElement("ul"); ul.className = "checks"; for (const c of d.checks) { const li = document.createElement("li"); li.textContent = c; ul.append(li); } right.append(ul); }
+  grid.append(secs, right);
+  pane.replaceChildren(head, grid);
+}
+function frameLines() {
+  const lines = new Map();
+  for (const d of Object.values(state.result.design)) if (d.kind !== "column") { const k = `${d.kind}|${d.line}`; if (!lines.has(k)) lines.set(k, []); lines.get(k).push(d.name); }
+  return lines;
+}
+function renderLineSelect() {
+  const sel = $("lineSel"), lines = frameLines(), keys = [...lines.keys()];
+  sel.replaceChildren(...keys.map(k => { const [kind, line] = k.split("|"); return new Option(`${kind === "beam_x" ? "x 向框架" : "y 向框架"} ${line}`, k); }));
+  if (!keys.includes(state.line)) state.line = keys[0];
+  sel.value = state.line;
+}
+function renderMoment() {
+  const lines = frameLines(), names = lines.get(state.line) || [], { res, design, fr } = state.result;
+  if (!names.length) { $("diag").textContent = ""; return; }
+  const kind = state.line.split("|")[0], ax = kind === "beam_x" ? 0 : 1, coords = ax ? fr.ys : fr.xs, zs = fr.zs;
+  const W = 900, H = 120 + 110 * (zs.length - 1), pad = 50;
+  const sx = (W - 2 * pad) / (coords[coords.length - 1] - coords[0] || 1), sz = (H - 70) / (zs[zs.length - 1] - zs[0] || 1);
+  const X = v => pad + (v - coords[0]) * sx, Z = v => H - 35 - (v - zs[0]) * sz;
+  let Mmax = 1; for (const n of names) for (const c of Object.values(res.members[n].combos)) for (const v of c.diagram) Mmax = Math.max(Mmax, Math.abs(v));
+  const ms = 0.32 * Math.min(...zs.slice(1).map((z, i) => z - zs[i])) * sz / Mmax;
+  const out = [`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="弯矩包络图">`];
+  // columns on this line
+  for (const d of Object.values(design)) if (d.kind === "column" && Math.abs(d.i[1 - ax] - names.map(n => design[n].i[1 - ax])[0]) < 1e-6)
+    out.push(`<line x1="${X(d.i[ax])}" x2="${X(d.i[ax])}" y1="${Z(d.i[2])}" y2="${Z(d.j[2])}" stroke="var(--muted)" stroke-width="5" stroke-opacity=".45"/>`);
+  for (const n of names) {
+    const d = design[n], cs = Object.values(res.members[n].combos), npt = cs[0].diagram.length, z = d.i[2];
+    const xs = Array.from({ length: npt }, (_, k) => X(d.i[ax] + (d.j[ax] - d.i[ax]) * k / (npt - 1)));
+    const emax = xs.map((_, k) => Math.max(0, ...cs.map(c => c.diagram[k]))), emin = xs.map((_, k) => Math.min(0, ...cs.map(c => c.diagram[k])));
+    const poly = (arr) => `M${xs[0]},${Z(z)} ` + arr.map((v, k) => `L${xs[k].toFixed(1)},${(Z(z) + v * ms).toFixed(1)}`).join(" ") + ` L${xs[npt - 1]},${Z(z)} Z`;
+    out.push(`<path d="${poly(emax)}" fill="var(--steel)" fill-opacity=".35"/>`, `<path d="${poly(emin)}" fill="var(--rebar)" fill-opacity=".35"/>`);
+    out.push(`<line x1="${X(d.i[ax])}" x2="${X(d.j[ax])}" y1="${Z(z)}" y2="${Z(z)}" stroke="var(--ink)" stroke-width="2.5"/>`);
+    const xm = (X(d.i[ax]) + X(d.j[ax])) / 2;
+    out.push(`<text x="${xm}" y="${Z(z) - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${d.mark}</text>`);
+    out.push(`<text x="${xm}" y="${Z(z) + d.M_sag * ms + 13}" text-anchor="middle" font-size="10.5" fill="var(--steel)" font-family="var(--f-mono)">${fmt(d.M_sag, 0)}</text>`);
+    out.push(`<text x="${X(d.i[ax]) + 6}" y="${Z(z) - d.M_hog_i * ms - 4}" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(d.M_hog_i, 0)}</text>`);
+    out.push(`<text x="${X(d.j[ax]) - 6}" y="${Z(z) - d.M_hog_j * ms - 4}" text-anchor="end" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(d.M_hog_j, 0)}</text>`);
+  }
+  coords.forEach(v => out.push(`<text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">${fmt(v, 2)}</text>`));
+  out.push("</svg>");
+  $("diag").innerHTML = out.join("");
+}
+function renderTable() {
+  const ds = Object.values(state.result.design);
+  const mk = (tag, txt, cls) => { const e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; return e; };
+  const t = document.createElement("table");
+  const thead = document.createElement("thead"); const hr = document.createElement("tr");
+  for (const h of ["构件", "编号", "b×h", "内力", "纵筋", "箍筋", "利用 / 备注"]) hr.append(mk("th", h));
+  thead.append(hr); const tb = document.createElement("tbody");
+  ds.sort((a, b) => (a.kind === "column" ? 0 : 1) - (b.kind === "column" ? 0 : 1) || a.level - b.level || a.name.localeCompare(b.name));
+  for (const d of ds) {
+    const tr = document.createElement("tr"); if (!d.ok) tr.className = "fail";
+    const force = d.kind === "column" ? `N ${fmt(d.N_max, 0)}` : `M+ ${fmt(d.M_sag, 0)} / M− ${fmt(Math.max(d.M_hog_i, d.M_hog_j), 0)} / V ${fmt(d.V, 0)}`;
+    const bars = d.kind === "column" ? `${d.bars.n}Φ${d.bars.d} (${d.bars.rho_pct}%)` : `上 ${d.bars.top_i.n}Φ${d.bars.top_i.d}/${d.bars.top_j.n}Φ${d.bars.top_j.d} 下 ${d.bars.bottom.n}Φ${d.bars.bottom.d}`;
+    const note = d.kind === "column" ? (d.utilisation != null ? fmt(d.utilisation, 2) : "—") + (d.checks.length ? " · " + d.checks[0] : "") : (d.checks[0] || "");
+    tr.append(mk("td", d.name, "mono"), mk("td", d.mark, "mono"), mk("td", `${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`, "mono"), mk("td", force, "mono"), mk("td", bars, "mono"), mk("td", `Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid}`, "mono"), mk("td", note));
+    tr.addEventListener("click", () => select(d.name)); tb.append(tr);
+  }
+  t.append(thead, tb); $("tbl").replaceChildren(t);
+}
+function renderCalc() {
+  const { res } = state.result, m = res.meta, pane = $("pane-calc");
+  const mk = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; };
+  const els = [];
+  els.push(mk("h3", "材料与组合"));
+  els.push(kvList([["规范", m.code === "EC2" ? "Eurocode 2 / EN 1990 / EN 1998（简化）" : "GB 50010 / GB 55001 / GB 50011（简化）"], ["材料", `${m.mat.concrete}  fcd=${fmt(m.mat.fcd, 1)} MPa · ${m.mat.steel} fyd=${fmt(m.mat.fyd, 0)} MPa · 保护层 ${m.mat.cover * 1000} mm`],
+    ["刚度", "开裂折减：梁 0.5 EI，柱 0.7 EI；柱脚固接"], ["重力", m.gravity ? "开" : "关"], ["横向力", m.lateral === "seismic" ? `地震（底部剪力法）Cs=${fmt(m.latInfo.Cs, 3)}，W=${fmt(m.latInfo.W, 0)} kN，V=${fmt(m.latInfo.V, 0)} kN` : m.lateral === "wind" ? `风 q=${m.latInfo.q_kPa} kPa · Cf=${m.latInfo.Cf}` : "无"]]));
+  const ul = document.createElement("ul"); ul.className = "assume";
+  for (const [n, f] of Object.entries(m.combos)) ul.append(mk("li", `${n} = ` + Object.entries(f).map(([k, v]) => `${+v.toFixed(2)}·${k}`).join(" + ")));
+  els.push(ul);
+  const t = document.createElement("table"); const hr = document.createElement("tr");
+  for (const h of ["楼层", "重力代表值 W (kN)", ...Object.keys(m.latForces).map(c => `${c} 楼层力 (kN)`)]) hr.append(mk("th", h));
+  const th = document.createElement("thead"); th.append(hr); const tb = document.createElement("tbody");
+  for (const iz in m.levelW) { const tr = document.createElement("tr"); tr.append(mk("td", iz), mk("td", fmt(m.levelW[iz], 0)), ...Object.values(m.latForces).map(f => mk("td", fmt(f[iz], 1)))); tb.append(tr); }
+  t.append(th, tb); const w1 = document.createElement("div"); w1.className = "tablewrap"; w1.style.marginTop = "12px"; w1.append(t); els.push(w1);
+  if (Object.keys(res.drift).length) {
+    const t2 = document.createElement("table"); const h2 = document.createElement("tr");
+    for (const h of ["工况", "楼层", "ux (mm)", "uy (mm)", "层间位移角"]) h2.append(mk("th", h));
+    const th2 = document.createElement("thead"); th2.append(h2); const tb2 = document.createElement("tbody");
+    for (const [c, rows] of Object.entries(res.drift)) for (const r of rows) { const tr = document.createElement("tr"); tr.append(mk("td", c), mk("td", r.level), mk("td", fmt(r.ux, 1)), mk("td", fmt(r.uy, 1)), mk("td", r.ratio ? "1/" + Math.round(1 / r.ratio) : "—")); tb2.append(tr); }
+    t2.append(th2, tb2); const w2 = document.createElement("div"); w2.className = "tablewrap"; w2.style.marginTop = "12px"; w2.append(t2); els.push(w2);
+  }
+  pane.replaceChildren(...els);
+}
+function showTab(name) {
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  for (const p of ["member", "moment", "table", "calc", "export"]) $("pane-" + p).hidden = p !== name;
+  if (name === "moment") renderMoment();
+}
+function renderAll() {
+  renderKPIs(); buildScene();
+  if (!state.fitted) { fitView(); state.fitted = true; }
+  renderMember(); renderLineSelect(); renderMoment(); renderTable(); renderCalc();
+}
+
+// ---------------------------------------------------------------- exports
+function designPayload() { return RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design); }
+function macroText() {
+  const json = JSON.stringify(designPayload()).replace(/"""/g, '\\"\\"\\"');
+  return MACRO_PY.replace("__DESIGN_JSON__", () => json);
+}
+function reportMd() {
+  const { res, design } = state.result, m = res.meta, L = [];
+  L.push(`# ${state.cfgUsed.project} — 初步有限元分析与配筋`, "", `- 规范 ${m.code}，${m.mat.concrete} / ${m.mat.steel}`, `- 重力：${m.gravity ? "开" : "关"}；横向力：${m.lateral}`);
+  if (m.latInfo) L.push("- 横向参数：" + Object.entries(m.latInfo).map(([k, v]) => `${k}=${(+v).toFixed(3)}`).join(", "));
+  L.push("", "## 照片识别假设", "", ...(state.cfgUsed.assumptions || []).map(a => "- " + a), "", "## 荷载组合", "");
+  for (const [n, f] of Object.entries(m.combos)) L.push(`- ${n} = ` + Object.entries(f).map(([k, v]) => `${+v.toFixed(2)}·${k}`).join(" + "));
+  L.push("", "## 柱", "", "| 构件 | 编号 | b×h | N_max kN | 纵筋 | ρ% | 箍筋 | 利用率 | 备注 |", "|---|---|---|---|---|---|---|---|---|");
+  for (const d of Object.values(design)) if (d.kind === "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.N_max, 0)} | ${d.bars.n}Φ${d.bars.d} | ${d.bars.rho_pct} | Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.utilisation != null ? fmt(d.utilisation, 2) : "-"} | ${d.checks.join("; ")} |`);
+  L.push("", "## 梁", "", "| 构件 | 编号 | b×h | M+ / M-i / M-j kNm | V kN | 底筋 | 面筋 i / j | 箍筋 | 备注 |", "|---|---|---|---|---|---|---|---|---|");
+  for (const d of Object.values(design)) if (d.kind !== "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.M_sag, 0)} / ${fmt(d.M_hog_i, 0)} / ${fmt(d.M_hog_j, 0)} | ${fmt(d.V, 0)} | ${d.bars.bottom.n}Φ${d.bars.bottom.d} | ${d.bars.top_i.n}Φ${d.bars.top_i.d} / ${d.bars.top_j.n}Φ${d.bars.top_j.d} | Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.checks.join("; ")} |`);
+  L.push("", "> 初步设计：未计二阶效应、扭转、强柱弱梁、节点、基础、锚固搭接与裂缝；须由注册结构工程师复核。");
+  return L.join("\n") + "\n";
+}
+let DL = null;
+async function save(filename, data, statusEl) {
+  statusEl.classList.remove("err");
+  if (!DL) { showFallback(data); statusEl.textContent = "此视图无法下载文件，内容已显示在下方文本框，可全选复制。"; return; }
+  try { await DL.save({ filename, data }); statusEl.textContent = `已保存 ${filename}`; }
+  catch (e) {
+    if (e && e.code === "declined") statusEl.textContent = "已取消保存。";
+    else { showFallback(data); statusEl.textContent = "无法下载（" + ((e && e.code) || "错误") + "），内容已显示在下方文本框。"; statusEl.classList.add("err"); }
+  }
+}
+function showFallback(text) { const t = $("fallbackText"); t.value = text; t.hidden = false; }
+async function copyText(text, statusEl) {
+  try { await navigator.clipboard.writeText(text); statusEl.textContent = "已复制到剪贴板。"; }
+  catch { showFallback(text); const t = $("fallbackText"); t.focus(); t.select(); statusEl.textContent = "无法直接复制，已在下方文本框选中，请手动复制。"; }
+}
+
+// ---------------------------------------------------------------- photo → model
+let SAMPLE_FN = null, photos = [], aiCtl = null;
+function renderThumbs() {
+  const box = $("thumbs");
+  box.replaceChildren(...photos.map((f, k) => {
+    const fig = document.createElement("figure"); const img = document.createElement("img"); img.alt = "照片 " + (k + 1); img.src = URL.createObjectURL(f);
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "移除照片 " + (k + 1));
+    x.addEventListener("click", () => { photos.splice(k, 1); renderThumbs(); });
+    fig.append(img, x); return fig;
+  }));
+  $("btnAI").disabled = !photos.length || !SAMPLE_FN;
+}
+function addFiles(files) {
+  const max = (state.imgLimits && state.imgLimits.maxCount) || 4;
+  for (const f of files) if (f.type.startsWith("image/") && photos.length < max) photos.push(f);
+  renderThumbs();
+  if (photos.length && SAMPLE_FN) $("aiStatus").textContent = `已选 ${photos.length} 张照片。点击“识别并建模”。`;
+}
+const PROMPT = (notes) => `你是结构工程师。附图是一栋建筑的照片（可能多张：正面、侧面、平面草图）。请把它转换为规则正交轴网的钢筋混凝土框架模型（即使原建筑是砖混、钢结构或木结构，也按 RC 框架建模）。
+
+步骤：
+1. 数楼层数，识别柱网/开间节奏（窗、门、壁柱、立面分隔），按开间推断 x 向（正立面方向）跨度。
+2. 用已知尺寸定比例：门高约 2.1 m、门宽 0.9–1.0 m、窗台 0.9 m、普通层高 2.8–3.3 m、底层商铺 3.6–4.5 m、标准砖 240×53 mm（加灰缝 ~60 mm 一皮）、汽车长约 4.5 m。
+3. 进深（y 向）照片若看不到，按建筑类型合理估计（住宅 9–12 m，常分 2 跨）。
+4. 跨度取 0.1 m 整数，每跨 2.5–9 m；x、y 各不超过 10 跨，层数不超过 15。
+5. 截面：主梁 h≈L/12，b≈h/2 且 ≥250 mm；柱 2–3 层 ≥350×350，4–6 层 ≥400×400，更高再加大；取 50 mm 整数。
+6. 判断用途给活载（住宅 2.0，办公 2.5–3.0，商铺 3.5–5.0 kPa），平屋面上人 2.0 / 不上人 0.5–1.0。外墙填充墙线荷载 kN/m（砖墙约 7–10，轻质墙约 3–5，玻璃幕墙约 1–2）。
+
+${notes ? "用户补充说明（优先采用）：" + notes + "\n\n" : ""}只回复一个 JSON 对象，不要其他文字，格式：
+{"project":"简短中文名称","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 或 GB50010（照片若明显在中国或用户要求则 GB50010，否则 EC2）","confidence":"low|medium|high","assumptions":["每条一句中文，写明比例参照、估计的尺寸和理由"]}
+若图中不是建筑，回复 {"error":"原因"}。`;
+function applyAI(o) {
+  if (!o || typeof o !== "object") throw new Error("Claude 没有返回模型数据。");
+  if (o.error) throw new Error("无法建模：" + String(o.error).slice(0, 200));
+  const nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v)).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
+  const xs = nums(o.x_spans, 1.5, 12, 10), ys = nums(o.y_spans, 1.5, 12, 10), hs = nums(o.storey_heights, 2.4, 6, 15);
+  if (!xs.length || !ys.length || !hs.length) throw new Error("返回的跨度或层高为空，请换一张更清晰的照片或补充说明后重试。");
+  const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.min(Math.max(+s.b, 200), 1200) / 1000, h: Math.min(Math.max(+s.h, 200), 1500) / 1000 } : def;
+  const code = o.code === "GB50010" ? "GB50010" : "EC2";
+  const num = (v, def, lo, hi) => isFinite(+v) && v !== null && v !== "" ? Math.min(Math.max(+v, lo), hi) : def;
+  const b = state.base;
+  state.base = {
+    project: String(o.project || "照片建模").slice(0, 60), code, concrete: code === "EC2" ? "C30/37" : "C30", steel: code === "EC2" ? "B500B" : "HRB400",
+    spans: { x: xs, y: ys, h: hs },
+    sections: { column: sec(o.column, b.sections.column), beam_x: sec(o.beam_x, b.sections.beam_x), beam_y: sec(o.beam_y, b.sections.beam_y) },
+    slab: { thickness: num(o.slab_mm, 150, 100, 300) / 1000 },
+    loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: num(o.live_kPa, 2, 0, 10), roof_live_kPa: num(o.roof_live_kPa, 1, 0, 5), facade_line_kN_m: num(o.facade_kN_m, 8, 0, 25) },
+    lateral: Object.assign({}, b.lateral),
+    assumptions: (Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12).concat([`识别置信度：${({ low: "低", medium: "中", high: "高" })[o.confidence] || "未给出"}`])
+  };
+  state.isExample = false; state.fitted = false; state.selected = null;
+  writeForm(state.base); runNow();
+}
+async function runAI() {
+  if (!SAMPLE_FN || !photos.length) return;
+  const st = $("aiStatus"); st.classList.remove("err");
+  aiCtl = new AbortController(); $("btnAI").disabled = true; $("btnStop").hidden = false;
+  st.textContent = "Claude 正在看照片、估算轴网与层高…（约 20–60 秒）";
+  try {
+    const o = await SAMPLE_FN.json(PROMPT($("notes").value.trim().slice(0, 600)), { images: photos, signal: aiCtl.signal, onText: ({ text }) => { st.textContent = "Claude 正在识别… 已生成 " + text.length + " 字"; } });
+    applyAI(o);
+    st.textContent = "识别完成，已生成模型并计算。可在下方修改尺寸后自动重算。";
+  } catch (e) {
+    const code = e && e.code;
+    const msg = { cancelled: "已停止。", not_granted: "未允许此页面调用 Claude，可手动填写下方参数。", rate_limited: "调用太频繁或已达用量上限，请稍后再试。", image_rejected: "照片无法读取（格式或尺寸），请换一张。", images_unavailable: "此视图不能发送图片给 Claude。", invalid_json: "返回格式有误，请再点一次。", refused: "Claude 拒绝了该请求，请换一张建筑照片。", session_expired: "登录已过期，请重新登录。" }[code];
+    st.textContent = msg || (e && e.message) || "识别失败，请重试。"; if (code !== "cancelled") st.classList.add("err");
+    if (code === "not_granted" || code === "images_unavailable" || code === "sampling_disabled") { SAMPLE_FN = null; }
+  } finally { $("btnStop").hidden = true; aiCtl = null; renderThumbs(); }
+}
+
+// ---------------------------------------------------------------- wire up
+function wire() {
+  $("btnCam").addEventListener("click", () => $("fileCam").click());
+  $("btnPick").addEventListener("click", () => $("filePick").click());
+  $("fileCam").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  $("filePick").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  const drop = $("drop");
+  drop.addEventListener("dragover", e => { e.preventDefault(); });
+  drop.addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+  document.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) addFiles(fs); });
+  $("btnAI").addEventListener("click", runAI);
+  $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
+  $("code").addEventListener("change", () => { fillMatSelects($("code").value); scheduleRun(); });
+  document.querySelectorAll("input[name=lat]").forEach(r => r.addEventListener("change", () => { syncLatUI(); scheduleRun(); }));
+  document.querySelectorAll(".rail input:not([type=file]), .rail select").forEach(el => el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", scheduleRun));
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  $("lineSel").addEventListener("change", e => { state.line = e.target.value; renderMoment(); });
+  $("vFit").addEventListener("click", fitView);
+  $("vFocus").addEventListener("click", focusSel);
+  $("vRebar").addEventListener("click", e => { V.showAll = !V.showAll; e.currentTarget.setAttribute("aria-pressed", String(V.showAll)); buildScene(); });
+  $("vSlab").addEventListener("click", e => { V.showSlab = !V.showSlab; e.currentTarget.setAttribute("aria-pressed", String(V.showSlab)); if (V.slabs) { V.slabs.visible = V.showSlab; V.dirty = true; } });
+  const fn = () => (state.cfgUsed.project || "rc_frame").replace(/[^\w一-龥-]+/g, "_").slice(0, 40);
+  $("dlMacro").addEventListener("click", () => save(fn() + "_freecad_macro.txt", macroText(), $("macroStatus")));
+  $("cpMacro").addEventListener("click", () => copyText(macroText(), $("macroStatus")));
+  $("dlDesign").addEventListener("click", () => save(fn() + "_design.json", JSON.stringify(designPayload(), null, 1), $("dlStatus")));
+  $("dlModel").addEventListener("click", () => save(fn() + "_model.json", JSON.stringify(state.cfgUsed, null, 1), $("dlStatus")));
+  $("dlReport").addEventListener("click", () => save(fn() + "_report.md", reportMd(), $("dlStatus")));
+}
+
+async function boot() {
+  wire(); writeForm(state.base); initViewer(); runNow();
+  if (window.claude && claude.use) {
+    claude.use("sample").then(async s => {
+      if (!s) { $("aiStatus").textContent = "此视图无法调用 Claude 识别照片；可直接在下方填写尺寸，计算照常进行。"; return; }
+      const lim = await s.limits().catch(() => null);
+      if (!lim || !lim.images) { $("aiStatus").textContent = "此视图不能发送图片给 Claude；可直接在下方填写尺寸。"; return; }
+      SAMPLE_FN = s; state.imgLimits = lim.images; renderThumbs();
+    });
+    claude.use("downloads").then(d => { DL = d; });
+  } else {
+    $("aiStatus").textContent = "当前环境无法调用 Claude 识别照片；可直接在下方填写尺寸。";
+  }
+}
+boot();
+
+</script>

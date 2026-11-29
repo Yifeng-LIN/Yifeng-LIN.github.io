@@ -104,3 +104,10 @@ This is a preliminary design and must not be used for construction. It does not 
 (slender columns are flagged), torsion, capacity design (strong column / weak beam), joints,
 foundations, anchorage and laps, crack width, fire, or modal or response-spectrum analysis. The infill is treated as load only.
 A licensed structural engineer has to verify the design.
+
+## Web version (photo → model in the browser)
+
+`web/rc_studio.html` is the same pipeline ported to JavaScript and checked against PyNite: frame FE, EC2 and GB design, three.js 3D view with rebar cages, and an embedded FreeCAD macro.
+It is published as a claude.ai artifact: https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx
+When the user takes a photo, the page asks Claude (the artifact `sample` capability) for the grid and storey heights, then recalculates on every edit.
+To rebuild after changing `web/*.js`, `web/*.html` or `scripts/freecad_build.py`, run `python web/build.py`, then republish.

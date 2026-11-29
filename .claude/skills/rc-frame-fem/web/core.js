@@ -1,0 +1,535 @@
+// ===== RC frame core: model generation, 3D frame FE (direct stiffness), RC design =====
+// Units: m, kN, kPa; rebar mm. User coords: x,y horizontal, z up.
+const RC = (() => {
+  const GAMMA = 25.0;
+  const EC2_CONC = { "C20/25": [20, 2.2, 30000], "C25/30": [25, 2.6, 31000], "C30/37": [30, 2.9, 33000], "C35/45": [35, 3.2, 34000], "C40/50": [40, 3.5, 35000], "C45/55": [45, 3.8, 36000], "C50/60": [50, 4.1, 37000] };
+  const GB_CONC = { C25: [16.7, 11.9, 1.27, 28000], C30: [20.1, 14.3, 1.43, 30000], C35: [23.4, 16.7, 1.57, 31500], C40: [26.8, 19.1, 1.71, 32500], C45: [29.6, 21.1, 1.80, 33500], C50: [32.4, 23.1, 1.89, 34500] };
+  const EC2_STEEL = { B500A: 500, B500B: 500, B500C: 500 };
+  const GB_STEEL = { HRB400: [400, 360], HRB500: [500, 435] };
+  const BARS = [12, 14, 16, 20, 25, 28, 32];
+  const STIRR = [8, 10, 12];
+  const area = d => Math.PI * d * d / 4;
+
+  function materials(code, conc, steel) {
+    if (code === "EC2") {
+      const [fck, fctm, Ecm] = EC2_CONC[conc] || EC2_CONC["C30/37"];
+      const fyk = EC2_STEEL[steel] || 500;
+      return { code, concrete: EC2_CONC[conc] ? conc : "C30/37", steel: EC2_STEEL[steel] ? steel : "B500B", fck, fcd: fck / 1.5, fctm, fctd: 0.7 * fctm / 1.5, Ec: Ecm, fyk, fyd: fyk / 1.15, fywd: fyk / 1.15, Es: 200000, cover: 0.035, ecu: 0.0035, lam: 0.8, eta: 1.0 };
+    }
+    const [fck, fc, ft, Ec] = GB_CONC[conc] || GB_CONC.C30;
+    const [fyk, fy] = GB_STEEL[steel] || GB_STEEL.HRB400;
+    return { code: "GB50010", concrete: GB_CONC[conc] ? conc : "C30", steel: GB_STEEL[steel] ? steel : "HRB400", fck, fcd: fc, fctm: ft * 1.4, fctd: ft, Ec, fyk, fyd: fy, fywd: Math.min(fy, 360), Es: 200000, cover: fck <= 23 ? 0.03 : 0.025, ecu: 0.0033, lam: 0.8, eta: 1.0 };
+  }
+
+  function combos(code, gravity, latCases, ltype) {
+    const EC = code === "EC2";
+    const [gG, gQ, psi0, psi2, gW, gEG, gEQ] = EC ? [1.35, 1.5, 0.7, 0.3, 1.5, 1.0, 0.3] : [1.3, 1.5, 0.7, 0.5, 1.5, 1.3, 0.65];
+    const uls = {}, sls = {};
+    if (gravity) { uls.ULS_G = { G: gG, Q: gQ }; sls.SLS_char = { G: 1, Q: 1 }; }
+    for (const c of latCases) for (const [s, t] of [[1, "+"], [-1, "-"]]) {
+      const n = c + t;
+      if (ltype === "wind") {
+        if (gravity) {
+          uls[`ULS_${n}_Q`] = { G: gG, Q: gQ, [c]: s * gW * 0.6 };
+          uls[`ULS_${n}_W`] = { G: gG, Q: gQ * psi0, [c]: s * gW };
+          uls[`ULS_${n}_Gfav`] = { G: 1, [c]: s * gW };
+        } else uls[`ULS_${n}`] = { [c]: s * gW };
+        sls[`SLS_${n}`] = Object.assign(gravity ? { G: 1, Q: psi0 } : {}, { [c]: s });
+      } else {
+        const o = { [c]: s * (EC ? 1.0 : 1.4) };
+        if (gravity) Object.assign(o, { G: gEG, Q: gEQ });
+        uls[`ULS_${n}`] = o;
+        sls[`SLS_${n}`] = Object.assign(gravity ? { G: 1, Q: psi2 } : {}, { [c]: s });
+      }
+    }
+    return { uls, sls, psi2 };
+  }
+
+  function seismicCs(code, lat) {
+    if (lat.Cs != null && lat.Cs !== "") return +lat.Cs;
+    if (code === "EC2") return (+lat.ag_g || 0.1) * (+lat.S || 1.2) * 2.5 / (+lat.q || 3.9) * 0.85;
+    return (+lat.alpha_max || 0.08) * 0.85;
+  }
+
+  // ---------------------------------------------------------------- model
+  function buildFrame(cfg) {
+    const xs = cfg.grid.x.map(Number), ys = cfg.grid.y.map(Number), zs = cfg.grid.levels.map(Number);
+    const sec = cfg.sections || {};
+    const col = sec.column || { b: 0.4, h: 0.4 }, bx = sec.beam_x || sec.beam || { b: 0.3, h: 0.5 }, by = sec.beam_y || sec.beam || { b: 0.3, h: 0.5 };
+    const omit = new Set(cfg.omit || []), over = cfg.member_overrides || {};
+    const members = {};
+    const add = (m) => { if (omit.has(m.name)) return; if (over[m.name]) { m.b = +over[m.name].b || m.b; m.h = +over[m.name].h || m.h; } m.length = Math.hypot(m.j[0] - m.i[0], m.j[1] - m.i[1], m.j[2] - m.i[2]); members[m.name] = m; };
+    for (let iz = 1; iz < zs.length; iz++) {
+      ys.forEach((y, iy) => xs.forEach((x, ix) => add({ name: `C${ix}_${iy}_${iz}`, kind: "column", i: [x, y, zs[iz - 1]], j: [x, y, zs[iz]], b: +col.b, h: +col.h, level: iz, ni: [ix, iy, iz - 1], nj: [ix, iy, iz], line: `X=${x}/Y=${y}` })));
+      ys.forEach((y, iy) => { for (let ix = 0; ix < xs.length - 1; ix++) add({ name: `BX${ix}_${iy}_${iz}`, kind: "beam_x", i: [xs[ix], y, zs[iz]], j: [xs[ix + 1], y, zs[iz]], b: +bx.b, h: +bx.h, level: iz, ni: [ix, iy, iz], nj: [ix + 1, iy, iz], line: `Y=${y}` }); });
+      xs.forEach((x, ix) => { for (let iy = 0; iy < ys.length - 1; iy++) add({ name: `BY${ix}_${iy}_${iz}`, kind: "beam_y", i: [x, ys[iy], zs[iz]], j: [x, ys[iy + 1], zs[iz]], b: +by.b, h: +by.h, level: iz, ni: [ix, iy, iz], nj: [ix, iy + 1, iz], line: `X=${x}` }); });
+    }
+    const nodes = {};
+    for (const m of Object.values(members)) for (const [k, p] of [[m.ni, m.i], [m.nj, m.j]]) nodes[k.join("_")] = { key: k.join("_"), idx: k, p };
+    return { cfg, xs, ys, zs, members, nodes };
+  }
+
+  // ---------------------------------------------------------------- FE
+  function localAxes(m) {
+    const d = [m.j[0] - m.i[0], m.j[1] - m.i[1], m.j[2] - m.i[2]], L = m.length;
+    const ex = d.map(v => v / L);
+    let ey;
+    if (m.kind === "column") ey = [1, 0, 0];  // local y = global x  -> Mz bends across b (x dim)
+    else ey = [0, 0, 1];                       // beams: local y up
+    const ez = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
+    return [ex, ey, ez];
+  }
+
+  function sectionProps(m, k) {
+    const b = m.b, h = m.h, A = b * h;
+    let Iz, Iy;
+    if (m.kind === "column") { Iz = h * b ** 3 / 12; Iy = b * h ** 3 / 12; } else { Iz = b * h ** 3 / 12; Iy = h * b ** 3 / 12; }
+    const a = Math.max(b, h), c = Math.min(b, h);
+    const J = a * c ** 3 * (1 / 3 - 0.21 * c / a * (1 - c ** 4 / (12 * a ** 4)));
+    return { A, Iy: Iy * k, Iz: Iz * k, J: J * k };
+  }
+
+  function kLocal(E, G, A, Iy, Iz, J, L) {
+    const k = Array.from({ length: 12 }, () => new Float64Array(12));
+    const set = (i, j, v) => { k[i][j] += v; if (i !== j) k[j][i] += v; };
+    const EA = E * A / L, GJ = G * J / L;
+    set(0, 0, EA); set(0, 6, -EA); set(6, 6, EA);
+    set(3, 3, GJ); set(3, 9, -GJ); set(9, 9, GJ);
+    const z12 = 12 * E * Iz / L ** 3, z6 = 6 * E * Iz / L ** 2, z4 = 4 * E * Iz / L, z2 = 2 * E * Iz / L;
+    set(1, 1, z12); set(1, 5, z6); set(1, 7, -z12); set(1, 11, z6);
+    set(5, 5, z4); set(5, 7, -z6); set(5, 11, z2);
+    set(7, 7, z12); set(7, 11, -z6); set(11, 11, z4);
+    const y12 = 12 * E * Iy / L ** 3, y6 = 6 * E * Iy / L ** 2, y4 = 4 * E * Iy / L, y2 = 2 * E * Iy / L;
+    set(2, 2, y12); set(2, 4, -y6); set(2, 8, -y12); set(2, 10, -y6);
+    set(4, 4, y4); set(4, 8, y6); set(4, 10, y2);
+    set(8, 8, y12); set(8, 10, y6); set(10, 10, y4);
+    return k;
+  }
+
+  // piecewise-linear transverse load pieces [x1,x2,w1,w2] (w in local +y) -> equivalent nodal loads
+  const GP = [[-0.7745966692414834, 0.5555555555555556], [0, 0.8888888888888888], [0.7745966692414834, 0.5555555555555556]];
+  function equivTransverse(pieces, L) {
+    let F = [0, 0, 0, 0];
+    for (const [x1, x2, w1, w2] of pieces) {
+      const h = (x2 - x1) / 2, c = (x1 + x2) / 2;
+      for (const [g, wt] of GP) {
+        const x = c + g * h, q = w1 + (w2 - w1) * (x - x1) / (x2 - x1 || 1), s = x / L;
+        const N = [1 - 3 * s * s + 2 * s ** 3, L * (s - 2 * s * s + s ** 3), 3 * s * s - 2 * s ** 3, L * (-s * s + s ** 3)];
+        for (let i = 0; i < 4; i++) F[i] += N[i] * q * wt * h;
+      }
+    }
+    return F; // [Fy_i, Mz_i, Fy_j, Mz_j]
+  }
+  // integrals of load from 0..x: Q(x)=∫q, Mq(x)=∫(x-s)q ds
+  function loadIntegrals(pieces, x) {
+    let Q = 0, M = 0;
+    for (const [x1, x2, w1, w2] of pieces) {
+      if (x <= x1) continue;
+      const b = Math.min(x, x2), slope = (w2 - w1) / ((x2 - x1) || 1);
+      const qa = w1, qb = w1 + slope * (b - x1), len = b - x1;
+      const F = (qa + qb) / 2 * len;
+      const xc = len > 0 ? x1 + len * (qa + 2 * qb) / (3 * (qa + qb || 1e-12)) : x1;
+      const xcen = Math.abs(qa + qb) < 1e-12 ? x1 + len / 2 : xc;
+      Q += F; M += F * (x - xcen);
+    }
+    return [Q, M];
+  }
+
+  function solveBanded(n, bw, entries, rhsList) {
+    // symmetric positive definite banded Cholesky. band[i][k] = K[i][i+k], k=0..bw
+    const W = bw + 1, A = new Float64Array(n * W);
+    for (const [i, j, v] of entries) { const a = Math.min(i, j), b = Math.max(i, j); A[a * W + (b - a)] += v; }
+    for (let i = 0; i < n; i++) {
+      // A[i][i..] already reduced by previous rows
+      let d = A[i * W];
+      if (!(d > 1e-12)) throw new Error("结构不稳定（刚度矩阵奇异）：请检查是否缺少柱或梁。");
+      d = Math.sqrt(d); A[i * W] = d;
+      const lim = Math.min(bw, n - 1 - i);
+      for (let k = 1; k <= lim; k++) A[i * W + k] /= d;
+      for (let k = 1; k <= lim; k++) {
+        const lik = A[i * W + k]; if (lik === 0) continue;
+        const r = i + k;
+        for (let m = k; m <= lim; m++) A[r * W + (m - k)] -= lik * A[i * W + m];
+      }
+    }
+    return rhsList.map(b0 => {
+      const y = Float64Array.from(b0);
+      for (let i = 0; i < n; i++) { y[i] /= A[i * W]; const lim = Math.min(bw, n - 1 - i); for (let k = 1; k <= lim; k++) y[i + k] -= A[i * W + k] * y[i]; }
+      for (let i = n - 1; i >= 0; i--) { const lim = Math.min(bw, n - 1 - i); let s = y[i]; for (let k = 1; k <= lim; k++) s -= A[i * W + k] * y[i + k]; y[i] = s / A[i * W]; }
+      return y;
+    });
+  }
+
+  function analyze(fr, opts) {
+    const cfg = fr.cfg, code = cfg.code === "GB50010" ? "GB50010" : "EC2";
+    const mat = materials(code, cfg.concrete, cfg.steel);
+    const gravity = opts.gravity, ltype = opts.lateral, dirs = opts.dirs;
+    const E = mat.Ec * 1000, G = E / 2.4;
+    const cracked = (cfg.options || {}).cracked !== false;
+    const xs = fr.xs, ys = fr.ys, zs = fr.zs, top = zs.length - 1;
+    const loads = cfg.loads || {}, slab = cfg.slab || {}, t = +slab.thickness || 0.15;
+    const omitPanels = new Set((slab.omit_panels || []).map(p => p.join("_")));
+    const gk = iz => t * GAMMA + (+(iz === top ? loads.roof_finishes_kPa : loads.finishes_kPa) || (iz === top ? 2.0 : 1.5));
+    const qk = iz => { const v = iz === top ? loads.roof_live_kPa : loads.live_kPa; return v == null || v === "" ? (iz === top ? 1.0 : 2.0) : +v; };
+
+    // DOF numbering: base nodes fixed
+    const nodeList = Object.values(fr.nodes).sort((a, b) => (a.idx[2] - b.idx[2]) || (a.idx[1] - b.idx[1]) || (a.idx[0] - b.idx[0]));
+    let ndof = 0;
+    for (const nd of nodeList) { nd.fixed = nd.idx[2] === 0; nd.dof = nd.fixed ? null : [0, 1, 2, 3, 4, 5].map(k => ndof + k); if (!nd.fixed) ndof += 6; }
+    const caseNames = ["G", "Q"];
+    // member load pieces per case
+    const mload = {};  // name -> {G:{tr:[],ax:0}, Q:{...}}
+    const W = {}, Qlev = {};
+    for (let iz = 1; iz < zs.length; iz++) { W[iz] = 0; Qlev[iz] = 0; }
+    for (const n in fr.members) mload[n] = { G: { tr: [], ax: 0 }, Q: { tr: [], ax: 0 } };
+    const addPieces = (name, pieces, cs) => { if (!mload[name]) return; for (const p of pieces) mload[name][cs].tr.push([p[0], p[1], -p[2], -p[3]]); };
+    const edge = (L, a, peak) => L <= a + 1e-9 ? [[0, L / 2, 0, peak], [L / 2, L, peak, 0]] : [[0, a / 2, 0, peak], [a / 2, L - a / 2, peak, peak], [L - a / 2, L, peak, 0]];
+    for (let iz = 1; iz < zs.length; iz++) for (let iy = 0; iy < ys.length - 1; iy++) for (let ix = 0; ix < xs.length - 1; ix++) {
+      if (omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
+      const lx = xs[ix + 1] - xs[ix], ly = ys[iy + 1] - ys[iy], a = Math.min(lx, ly);
+      for (const [cs, q] of [["G", gk(iz)], ["Q", qk(iz)]]) {
+        const ex = edge(lx, a, q * a / 2), ey = edge(ly, a, q * a / 2);
+        addPieces(`BX${ix}_${iy}_${iz}`, ex, cs); addPieces(`BX${ix}_${iy + 1}_${iz}`, ex, cs);
+        addPieces(`BY${ix}_${iy}_${iz}`, ey, cs); addPieces(`BY${ix + 1}_${iy}_${iz}`, ey, cs);
+      }
+      W[iz] += gk(iz) * lx * ly; Qlev[iz] += qk(iz) * lx * ly;
+    }
+    const facade = +loads.facade_line_kN_m || 0;
+    for (const m of Object.values(fr.members)) {
+      if (m.kind === "column") {
+        const w = m.b * m.h * GAMMA; mload[m.name].G.ax = -w; // along local x (up) -> downward = negative
+        W[m.level] += w * m.length / 2; if (m.level - 1 >= 1) W[m.level - 1] += w * m.length / 2;
+      } else {
+        let w = m.b * Math.max(m.h - t, 0) * GAMMA;
+        const onEdge = (m.kind === "beam_x" && (m.i[1] === ys[0] || m.i[1] === ys[ys.length - 1])) || (m.kind === "beam_y" && (m.i[0] === xs[0] || m.i[0] === xs[xs.length - 1]));
+        if (onEdge && m.level !== top) w += facade;
+        mload[m.name].G.tr.push([0, m.length, -w, -w]); W[m.level] += w * m.length;
+      }
+    }
+    const cmb0 = combos(code, gravity, [], ltype);
+    const levelW = {}; for (const iz in W) levelW[iz] = W[iz] + cmb0.psi2 * Qlev[iz];
+    const levelNodes = {}; for (let iz = 1; iz < zs.length; iz++) levelNodes[iz] = nodeList.filter(n => n.idx[2] === iz);
+    const nodal = {}; // case -> Float64Array
+    const lat = cfg.lateral || {};
+    const latCases = [], latForces = {};
+    let latInfo = null;
+    if (ltype === "seismic") {
+      const Cs = seismicCs(code, lat), Wt = Object.values(levelW).reduce((a, b) => a + b, 0), V = Cs * Wt;
+      let den = 0; for (const iz in levelW) den += levelW[iz] * (zs[iz] - zs[0]);
+      for (const d of dirs) {
+        const c = "E" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        for (const iz in levelW) latForces[c][iz] = V * levelW[iz] * (zs[iz] - zs[0]) / den;
+      }
+      latInfo = { Cs, W: Wt, V };
+    } else if (ltype === "wind") {
+      const qp = +lat.q_kPa || 0.8, cf = +lat.Cf || 1.3;
+      for (const d of dirs) {
+        const c = "W" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        const width = d === "x" ? ys[ys.length - 1] - ys[0] : xs[xs.length - 1] - xs[0];
+        for (let iz = 1; iz < zs.length; iz++) {
+          const below = (zs[iz] - zs[iz - 1]) / 2, above = iz < top ? (zs[iz + 1] - zs[iz]) / 2 : (+lat.parapet_m || 0);
+          latForces[c][iz] = qp * cf * width * (below + above);
+        }
+      }
+      latInfo = { q_kPa: qp, Cf: cf };
+    }
+    const allCases = caseNames.concat(latCases);
+    for (const c of allCases) nodal[c] = new Float64Array(ndof);
+    for (const c of latCases) for (const iz in latForces[c]) {
+      const ns = levelNodes[iz], f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
+      for (const nd of ns) nodal[c][nd.dof[k]] += f;
+    }
+
+    // assemble
+    const entries = []; let bw = 0;
+    const elem = {};
+    for (const m of Object.values(fr.members)) {
+      const sp = sectionProps(m, cracked ? (m.kind === "column" ? 0.7 : 0.5) : 1);
+      const kl = kLocal(E, G, sp.A, sp.Iy, sp.Iz, sp.J, m.length);
+      const R = localAxes(m);
+      // T (12x12) blocks of R; k_g = T^T k T
+      const kg = Array.from({ length: 12 }, () => new Float64Array(12));
+      const tmp = Array.from({ length: 12 }, () => new Float64Array(12));
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { // tmp = k * T
+        const bj = Math.floor(j / 3), cj = j % 3; let s = 0;
+        for (let r = 0; r < 3; r++) s += kl[i][bj * 3 + r] * R[r][cj];
+        tmp[i][j] = s;
+      }
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { // kg = T^T * tmp
+        const bi = Math.floor(i / 3), ci = i % 3; let s = 0;
+        for (let r = 0; r < 3; r++) s += R[r][ci] * tmp[bi * 3 + r][j];
+        kg[i][j] = s;
+      }
+      const ni = fr.nodes[m.ni.join("_")], nj = fr.nodes[m.nj.join("_")];
+      const map = [];
+      for (const nd of [ni, nj]) for (let k = 0; k < 6; k++) map.push(nd.dof ? nd.dof[k] : -1);
+      for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; for (let b = a; b < 12; b++) { if (map[b] < 0 || kg[a][b] === 0) continue; entries.push([map[a], map[b], kg[a][b]]); bw = Math.max(bw, Math.abs(map[a] - map[b])); } }
+      // equivalent nodal loads
+      const feq = {};
+      for (const c of caseNames) {
+        const L = m.length, ml = mload[m.name][c];
+        const f = new Float64Array(12);
+        if (ml.tr.length) { const [a, b, cc, d] = equivTransverse(ml.tr, L); f[1] = a; f[5] = b; f[7] = cc; f[11] = d; }
+        if (ml.ax) { f[0] += ml.ax * L / 2; f[6] += ml.ax * L / 2; }
+        feq[c] = f;
+        for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; const bi = Math.floor(a / 3), ci = a % 3; let s = 0; for (let r = 0; r < 3; r++) s += R[r][ci] * f[bi * 3 + r]; nodal[c][map[a]] += s; }
+      }
+      elem[m.name] = { kl, R, map, feq, L: m.length };
+    }
+    // entries for diag duplicates: handled by summation in solver (both triangles not duplicated since b>=a)
+    const disp = solveBanded(ndof, bw, entries, allCases.map(c => nodal[c]));
+    const D = {}; allCases.forEach((c, i) => D[c] = disp[i]);
+
+    // member end forces per case (local)
+    const npt = 21;
+    const caseRes = {}; // member -> case -> {N[], V[], M[], My_end, Mz_end}
+    for (const m of Object.values(fr.members)) {
+      const e = elem[m.name]; caseRes[m.name] = {};
+      for (const c of allCases) {
+        const dg = e.map.map(k => k < 0 ? 0 : D[c][k]);
+        const dl = new Float64Array(12);
+        for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) { let s = 0; for (let q = 0; q < 3; q++) s += e.R[r][q] * dg[b * 3 + q]; dl[b * 3 + r] = s; }
+        const f = new Float64Array(12);
+        for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
+        const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
+        const M = [], V = [], N = [];
+        for (let k = 0; k < npt; k++) {
+          const x = e.L * k / (npt - 1), [Q, Mq] = loadIntegrals(tr, x);
+          M.push(-f[5] + f[1] * x + Mq);   // sagging positive (beams)
+          V.push(f[1] + Q);
+          N.push(f[0] + ax * x);           // compression positive
+        }
+        caseRes[m.name][c] = { M, V, N, Mz: [-f[5], f[11]], My: [f[4], -f[10]], Vz: Math.max(Math.abs(f[2]), Math.abs(f[8])) };
+      }
+    }
+    const cmb = combos(code, gravity, latCases, ltype);
+    const lin = (name, fac, key) => {
+      const out = new Array(caseRes[name].G[key].length).fill(0);
+      for (const c in fac) { const a = caseRes[name][c][key]; for (let i = 0; i < a.length; i++) out[i] += fac[c] * a[i]; }
+      return out;
+    };
+    const res = { members: {}, drift: {}, meta: { code, mat, gravity, lateral: ltype, dirs, combos: cmb.uls, sls: cmb.sls, levelW, latForces, latInfo } };
+    for (const m of Object.values(fr.members)) {
+      const r = { kind: m.kind, combos: {} };
+      for (const [cn, fac] of Object.entries(cmb.uls)) {
+        const M = lin(m.name, fac, "M"), V = lin(m.name, fac, "V"), N = lin(m.name, fac, "N");
+        if (m.kind === "column") {
+          const Mz = lin(m.name, fac, "Mz"), My = lin(m.name, fac, "My"), Vz = Object.entries(fac).reduce((s, [c, f]) => s + Math.abs(f) * caseRes[m.name][c].Vz, 0);
+          r.combos[cn] = { N_max_comp: Math.max(Math.max(...N), 0), N_min_comp: Math.min(...N), M_b: Math.max(...Mz.map(Math.abs)), M_h: Math.max(...My.map(Math.abs)), V: Math.max(Math.max(...V.map(Math.abs)), Vz) };
+        } else {
+          r.combos[cn] = { M_sag: Math.max(Math.max(...M), 0), M_hog_i: Math.max(-M[0], 0), M_hog_j: Math.max(-M[M.length - 1], 0), V: Math.max(...V.map(Math.abs)), diagram: M };
+        }
+      }
+      res.members[m.name] = r;
+    }
+    // SLS beam deflection (G+Q) using nodal + local cubic: approx from mid displacement relative to chord
+    // storey drift
+    for (const [cn, fac] of Object.entries(cmb.sls)) {
+      if (cn === "SLS_char") continue;
+      const rows = []; let prev = [0, 0];
+      for (let iz = 1; iz < zs.length; iz++) {
+        const ns = levelNodes[iz]; let ux = 0, uy = 0;
+        for (const nd of ns) for (const c in fac) { ux += fac[c] * D[c][nd.dof[0]]; uy += fac[c] * D[c][nd.dof[1]]; }
+        ux /= ns.length; uy /= ns.length;
+        const h = zs[iz] - zs[iz - 1];
+        rows.push({ level: iz, ux: ux * 1000, uy: uy * 1000, ratio: Math.max(Math.abs(ux - prev[0]), Math.abs(uy - prev[1])) / h });
+        prev = [ux, uy];
+      }
+      res.drift[cn] = rows;
+    }
+    // reactions check: sum vertical of ULS_G = sum of applied loads
+    res.D = D; res.nodeList = nodeList;
+    return res;
+  }
+
+  // ---------------------------------------------------------------- design
+  const xlimRatio = mat => mat.code === "EC2" ? 0.45 : (mat.fyk >= 500 ? 0.482 : 0.518) / mat.lam;
+  function flexureAs(Mk, b, d, mat, d2 = 50) {
+    const M = Math.abs(Mk) * 1e6; if (M < 1e-6) return [0, 0];
+    const { lam, eta, fcd, fyd } = mat, xl = xlimRatio(mat) * d;
+    const Ml = eta * fcd * b * lam * xl * (d - lam * xl / 2);
+    if (M <= Ml) { const y = d - Math.sqrt(Math.max(d * d - 2 * M / (eta * fcd * b), 0)); const z = Math.min(d - y / 2, 0.95 * d); return [M / (fyd * z), 0]; }
+    const As2 = (M - Ml) / (fyd * (d - d2));
+    return [Ml / (fyd * (d - lam * xl / 2)) + As2, As2];
+  }
+  const beamAsMin = (b, h, d, mat) => mat.code === "EC2" ? Math.max(0.26 * mat.fctm / mat.fyk * b * d, 0.0013 * b * d) : Math.max(0.002, 0.45 * mat.fctd / mat.fyd) * b * h;
+  function chooseBars(As, b, cover, dst) {
+    let best = null;
+    for (const phi of BARS) {
+      const clear = Math.max(phi, 25), nfit = Math.floor((b - 2 * cover - 2 * dst + clear) / (phi + clear));
+      if (nfit < 2) continue;
+      for (let layers = 1; layers <= 2; layers++) {
+        const n = Math.max(2, Math.ceil(As / area(phi)));
+        if (n <= nfit * layers) { const key = layers * 1e9 + n * area(phi); if (!best || key < best.key) best = { key, n, d: phi, layers, As: Math.round(n * area(phi)) }; break; }
+      }
+    }
+    if (best) delete best.key;
+    return best;
+  }
+  function stirrups(Vk, b, d, h, Asl, mat, seismic, legs = 2) {
+    const V = Math.abs(Vk) * 1e3, { fck, fcd, fywd, fyk } = mat;
+    let VRdc, VRdmax, Asw, smax;
+    if (mat.code === "EC2") {
+      const k = Math.min(1 + Math.sqrt(200 / d), 2), rho = Math.min(Asl / (b * d), 0.02);
+      VRdc = Math.max(0.12 * k * Math.cbrt(100 * rho * fck), 0.035 * k ** 1.5 * Math.sqrt(fck)) * b * d;
+      let cot = 2.5; const nu1 = 0.6 * (1 - fck / 250);
+      VRdmax = b * 0.9 * d * nu1 * fcd / (cot + 1 / cot);
+      if (V > VRdmax) { cot = 1; VRdmax = b * 0.9 * d * nu1 * fcd / 2; }
+      Asw = Math.max(V > VRdc ? V / (0.9 * d * fywd * cot) : 0, 0.08 * Math.sqrt(fck) / fyk * b);
+      smax = Math.min(0.75 * d, 300);
+    } else {
+      VRdc = 0.7 * mat.fctd * b * d; VRdmax = 0.25 * fcd * b * d;
+      Asw = Math.max(V > VRdc ? (V - VRdc) / (fywd * d) : 0, 0.24 * mat.fctd / fywd * b);
+      smax = h <= 500 ? 200 : h <= 800 ? 250 : 300;
+    }
+    let phi, s;
+    for (phi of STIRR) { s = Math.floor(Math.min(legs * area(phi) / Math.max(Asw, 1e-9), smax) / 25) * 25; if (s >= 100) break; }
+    s = Math.max(s, 75);
+    let sEnd = s, endLen = 0;
+    if (seismic) { sEnd = Math.max(Math.floor(Math.min(s, h / 4, 150) / 25) * 25, 75); endLen = Math.max(1.5 * h, 500); }
+    return { d: phi, legs, s_mid: s, s_end: sEnd, end_len: Math.round(endLen), VEd: V / 1e3, VRdc: VRdc / 1e3, VRdmax: VRdmax / 1e3, ok: V <= VRdmax };
+  }
+  function designBeam(m, env, mat, seismic) {
+    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, dst = 10, d = h - cover - dst - 10;
+    const out = { checks: [], ok: true, bars: {} };
+    const Asmin = beamAsMin(b, h, d, mat), Asmax = 0.04 * b * h;
+    for (const [key, M] of [["bottom", env.M_sag], ["top_i", env.M_hog_i], ["top_j", env.M_hog_j]]) {
+      const [As1, As2] = flexureAs(M, b, d, mat), As = Math.max(As1, Asmin);
+      let sel = chooseBars(As, b, cover, dst);
+      if (!sel || As > Asmax) { out.ok = false; out.checks.push(`${key} 需 As=${As.toFixed(0)}mm² 放不下/超4%，需加大截面`); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
+      if (As2 > 0) out.checks.push(`${key} 需受压钢筋 ${As2.toFixed(0)}mm²，建议加高梁`);
+      sel.As_req = Math.round(As); out.bars[key] = sel;
+    }
+    const pt = Math.max(out.bars.top_i.d, out.bars.top_j.d);
+    out.bars.top_cont = { n: 2, d: pt, layers: 1, As: Math.round(2 * area(pt)) };
+    const st = stirrups(env.V, b, d, h, out.bars.bottom.As, mat, seismic);
+    if (!st.ok) { out.ok = false; out.checks.push(`剪力 ${st.VEd.toFixed(0)}kN > VRd,max ${st.VRdmax.toFixed(0)}kN，需加宽`); }
+    Object.assign(out, { d_eff: Math.round(d), stirrups: st, M_sag: env.M_sag, M_hog_i: env.M_hog_i, M_hog_j: env.M_hog_j, V: env.V, extra_top_len: Math.round(m.length * 1000 / (mat.code === "EC2" ? 4 : 3)) });
+    return out;
+  }
+  function columnLayout(b, h, cover, dst, phi, nb, nh) {
+    const a = cover + dst + phi / 2, set = new Map();
+    const xs = Array.from({ length: nb }, (_, i) => -b / 2 + a + i * (b - 2 * a) / (nb - 1));
+    const ys = Array.from({ length: nh }, (_, j) => -h / 2 + a + j * (h - 2 * a) / (nh - 1));
+    const put = (x, y) => set.set(`${x.toFixed(1)},${y.toFixed(1)}`, [+x.toFixed(1), +y.toFixed(1)]);
+    xs.forEach(x => { put(x, ys[0]); put(x, ys[nh - 1]); }); ys.forEach(y => { put(xs[0], y); put(xs[nb - 1], y); });
+    return [...set.values()];
+  }
+  function uniaxialMRd(N, B, Dd, bars, mat) {
+    const { lam, eta, fcd, fyd, Es, ecu } = mat;
+    const forces = x => {
+      const yc = Math.min(lam * x, Dd), Fc = eta * fcd * B * yc; let F = Fc, M = Fc * (Dd / 2 - yc / 2);
+      for (const [di, A] of bars) { let sig = Math.max(Math.min(Es * ecu * (x - di) / x, fyd), -fyd); if (di < yc) sig -= eta * fcd; F += sig * A; M += sig * A * (Dd / 2 - di); }
+      return [F, M];
+    };
+    let lo = 1e-3 * Dd, hi = 1e3 * Dd;
+    if (N > forces(hi)[0] || N < forces(lo)[0]) return null;
+    for (let i = 0; i < 70; i++) { const mid = (lo + hi) / 2; if (forces(mid)[0] < N) lo = mid; else hi = mid; }
+    return forces((lo + hi) / 2)[1];
+  }
+  function columnUtil(Nk, Mb, Mh, b, h, bars, phi, mat) {
+    const A = area(phi), N = Nk * 1e3;
+    const bx = bars.map(([x]) => [b / 2 - x, A]), by = bars.map(([, y]) => [h / 2 - y, A]);
+    const MEb = Math.max(Math.abs(Mb) * 1e6, Math.abs(N) * Math.max(b / 30, 20)), MEh = Math.max(Math.abs(Mh) * 1e6, Math.abs(N) * Math.max(h / 30, 20));
+    const MRb = uniaxialMRd(N, h, b, bx, mat), MRh = uniaxialMRd(N, b, h, by, mat);
+    if (!MRb || !MRh || MRb <= 0 || MRh <= 0) return 9.99;
+    const NRd = b * h * mat.eta * mat.fcd + bars.length * A * mat.fyd, r = Math.max(N, 0) / NRd;
+    const a = r <= 0.1 ? 1 : r >= 1 ? 2 : r <= 0.7 ? 1 + (r - 0.1) / 0.6 * 0.5 : 1.5 + (r - 0.7) / 0.3 * 0.5;
+    return (MEb / MRb) ** a + (MEh / MRh) ** a;
+  }
+  function designColumn(m, envs, mat, seismic) {
+    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, dst = (b <= 400 && h <= 400) ? 8 : 10, Ac = b * h;
+    const rhoMin = mat.code === "EC2" ? (seismic ? 0.01 : 0.002) : (seismic ? 0.007 : 0.006);
+    const Nmax = Math.max(...envs.map(e => e.N_max_comp));
+    const AsMin = Math.max(rhoMin * Ac, mat.code === "EC2" ? 0.1 * Nmax * 1e3 / mat.fyd : 0);
+    const smaxBar = seismic ? 200 : 300, cands = [];
+    for (const phi of [16, 20, 25, 28, 32]) {
+      const a = cover + dst + phi / 2;
+      for (let nb = 2; nb < 8; nb++) for (let nh = 2; nh < 8; nh++) {
+        const sb = (b - 2 * a) / (nb - 1), sh = (h - 2 * a) / (nh - 1);
+        if (sb - phi < Math.max(phi, 25) || sh - phi < Math.max(phi, 25) || sb > smaxBar || sh > smaxBar) continue;
+        const n = 2 * (nb + nh) - 4, As = n * area(phi);
+        if (As < AsMin || As > 0.04 * Ac) continue;
+        cands.push([As, phi, nb, nh]);
+      }
+    }
+    cands.sort((p, q) => p[0] - q[0]);
+    let chosen = null, util = null, gov = null;
+    for (const [As, phi, nb, nh] of cands) {
+      const bars = columnLayout(b, h, cover, dst, phi, nb, nh); let worst = 0, wc = null;
+      for (const e of envs) { for (const N of [e.N_max_comp, e.N_min_comp]) { const u = columnUtil(N, e.M_b, e.M_h, b, h, bars, phi, mat); if (u > worst) { worst = u; wc = e.combo; } } if (worst > 1) break; }
+      if (worst <= 1) { chosen = { phi, nb, nh, bars, As }; util = worst; gov = wc; break; }
+    }
+    const out = { checks: [], ok: !!chosen };
+    if (!chosen) { out.checks.push("配筋率≤4% 无法满足 N-M 相互作用，需加大截面"); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
+    const L = m.length * 1000, lamS = 3.46 * L / Math.min(b, h);
+    if (lamS > 25) out.checks.push(`长细比 λ=${lamS.toFixed(0)}>25，未计二阶效应`);
+    let sTie = Math.floor(Math.min(mat.code === "EC2" ? 20 * chosen.phi : 15 * chosen.phi, Math.min(b, h), mat.code === "EC2" ? 400 : 300) / 25) * 25, sEnd = sTie, endLen = 0;
+    if (seismic) { sEnd = Math.max(Math.floor(Math.min(sTie, 8 * chosen.phi, 150, Math.min(b, h) / 2) / 25) * 25, 75); endLen = Math.max(b, h, L / 6, 500); }
+    const Vmax = Math.max(...envs.map(e => e.V));
+    const st = stirrups(Vmax, Math.min(b, h), Math.max(b, h) - cover - 20, Math.max(b, h), chosen.As / 2, mat, false);
+    const sMid = Math.min(sTie, st.s_mid);
+    Object.assign(out, { bars: { d: chosen.phi, nb: chosen.nb, nh: chosen.nh, n: chosen.bars.length, As: Math.round(chosen.As), rho_pct: +(100 * chosen.As / Ac).toFixed(2), xy: chosen.bars },
+      stirrups: { d: dst, s_mid: sMid, s_end: Math.min(sEnd, sMid), end_len: Math.round(endLen) }, N_max: Nmax, utilisation: util, governing_combo: gov, slenderness: lamS, V: Vmax });
+    return out;
+  }
+  function designAll(fr, res, seismic) {
+    const mat = res.meta.mat, design = {};
+    for (const m of Object.values(fr.members)) {
+      const r = res.members[m.name], cs = Object.entries(r.combos);
+      const base = { name: m.name, kind: m.kind, b: m.b, h: m.h, i: m.i, j: m.j, length: m.length, level: m.level, line: m.line };
+      let d;
+      if (m.kind === "column") d = designColumn(m, cs.map(([c, v]) => Object.assign({ combo: c }, v)), mat, seismic);
+      else {
+        const env = { M_sag: Math.max(...cs.map(([, v]) => v.M_sag)), M_hog_i: Math.max(...cs.map(([, v]) => v.M_hog_i)), M_hog_j: Math.max(...cs.map(([, v]) => v.M_hog_j)), V: Math.max(...cs.map(([, v]) => v.V)) };
+        d = designBeam(m, env, mat, seismic);
+      }
+      design[m.name] = Object.assign(base, d);
+    }
+    // marks
+    const groups = new Map();
+    for (const d of Object.values(design)) {
+      const key = d.kind === "column" ? ["C", d.b, d.h, d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid].join("|")
+        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, Math.max(d.bars.top_i.n, d.bars.top_j.n), d.bars.top_i.d, d.stirrups.s_end, d.stirrups.s_mid].join("|");
+      if (!groups.has(key)) groups.set(key, []); groups.get(key).push(d.name);
+    }
+    const cnt = { C: 0, B: 0 };
+    [...groups.keys()].sort().forEach(k => { const t = k[0]; cnt[t]++; for (const n of groups.get(k)) design[n].mark = (t === "C" ? "KZ" : "KL") + cnt[t]; });
+    return design;
+  }
+
+  function autoSize(cfg, design, step = 0.05) {
+    cfg.member_overrides = cfg.member_overrides || {}; let n = 0;
+    for (const d of Object.values(design)) {
+      if (d.ok) continue; let { b, h } = d;
+      if (d.kind === "column") { b += step; h += step; } else { if (d.checks.join(" ").includes("加宽")) b += step; h += step; }
+      cfg.member_overrides[d.name] = { b: +b.toFixed(3), h: +h.toFixed(3) }; n++;
+    }
+    return n;
+  }
+
+  function run(cfg, opts) {
+    let fr, res, design;
+    const iters = opts.autoSize || 0;
+    for (let it = 0; it <= iters; it++) {
+      fr = buildFrame(cfg);
+      res = analyze(fr, opts);
+      design = designAll(fr, res, opts.lateral === "seismic");
+      const fails = Object.values(design).filter(d => !d.ok).length;
+      if (!fails || it === iters) break;
+      autoSize(cfg, design);
+    }
+    return { fr, res, design };
+  }
+
+  function designPayload(cfg, fr, res, design) {
+    const mat = res.meta.mat, members = {};
+    for (const [n, d] of Object.entries(design)) {
+      const o = Object.assign({}, d); delete o.name; members[n] = o;
+    }
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: (cfg.slab || {}).omit_panels || [], members };
+  }
+
+  return { run, buildFrame, analyze, designAll, designPayload, materials, area };
+})();
+if (typeof module !== "undefined") module.exports = RC;

@@ -1,0 +1,138 @@
+<header class="top">
+  <h1>照片建框架 RC</h1>
+  <p>拍一张建筑照片，Claude 识别轴网和层高，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
+</header>
+
+<main class="app">
+  <aside class="rail">
+    <section class="card" aria-labelledby="h-photo">
+      <h2 id="h-photo"><span class="step">1</span>照片识别</h2>
+      <div class="photo-drop" id="drop">
+        <div class="btns">
+          <button class="primary" id="btnCam" type="button"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>拍照</button>
+          <button id="btnPick" type="button">选择图片</button>
+          <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
+          <input id="filePick" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="field">
+          <label for="notes">补充说明（可选）</label>
+          <textarea id="notes" rows="2" placeholder="例：3 层住宅，层高 3 m，进深约 9 m，按 GB 规范，7 度设防"></textarea>
+        </div>
+        <div class="btns">
+          <button class="primary" id="btnAI" type="button" disabled>识别并建模</button>
+          <button id="btnStop" type="button" hidden>停止</button>
+        </div>
+        <div class="status" id="aiStatus">可拍正面 + 侧面两张，识别更准。照片中的门、窗、楼层用于估算尺寸。</div>
+      </div>
+      <ul class="assume" id="assume"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="h-geo">
+      <h2 id="h-geo"><span class="step">2</span>结构模型 <span class="tag-example" id="exampleTag">示例</span></h2>
+      <div class="grid2">
+        <div class="field full"><label for="proj">项目名称</label><input id="proj" type="text"></div>
+        <div class="field full"><label for="spx">x 向跨度 <span class="unit">m，逗号分隔</span></label><input id="spx" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="spy">y 向跨度 <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="sth">各层层高（自下而上） <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <div class="field"><label for="colb">柱 b×h <span class="unit">mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="bxs">x 向梁 b×h</label><input id="bxs" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="bys">y 向梁 b×h</label><input id="bys" type="text" inputmode="numeric"></div>
+        <div class="field"><label for="slab">板厚 <span class="unit">mm</span></label><input id="slab" type="number" step="10" min="80"></div>
+        <div class="field"><label for="code">规范</label><select id="code"><option value="EC2">Eurocode 2</option><option value="GB50010">GB 50010</option></select></div>
+        <div class="field"><label for="conc">混凝土</label><select id="conc"></select></div>
+        <div class="field"><label for="steel">钢筋</label><select id="steel"></select></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-load">
+      <h2 id="h-load"><span class="step">3</span>荷载</h2>
+      <label class="toggle"><input type="checkbox" id="grav" checked> 计算重力荷载（自重 + 面层 + 活载）</label>
+      <div class="grid2" style="margin-top:8px">
+        <div class="field"><label for="fin">楼面面层 <span class="unit">kPa</span></label><input id="fin" type="number" step="0.1"></div>
+        <div class="field"><label for="live">楼面活载 <span class="unit">kPa</span></label><input id="live" type="number" step="0.1"></div>
+        <div class="field"><label for="rfin">屋面面层 <span class="unit">kPa</span></label><input id="rfin" type="number" step="0.1"></div>
+        <div class="field"><label for="rlive">屋面活载 <span class="unit">kPa</span></label><input id="rlive" type="number" step="0.1"></div>
+        <div class="field full"><label for="fac">外墙线荷载 <span class="unit">kN/m，作用于周边梁</span></label><input id="fac" type="number" step="0.5"></div>
+      </div>
+      <div style="margin-top:10px" class="lbl" id="latLbl">横向力</div>
+      <div class="seg" role="radiogroup" aria-labelledby="latLbl" style="margin-top:4px">
+        <label><input type="radio" name="lat" value="none">无</label>
+        <label><input type="radio" name="lat" value="seismic" checked>地震</label>
+        <label><input type="radio" name="lat" value="wind">风</label>
+      </div>
+      <div style="display:flex;gap:14px;margin-top:8px" id="dirBox">
+        <label class="toggle"><input type="checkbox" id="dx" checked> x 向</label>
+        <label class="toggle"><input type="checkbox" id="dy" checked> y 向</label>
+      </div>
+      <div class="grid2" style="margin-top:8px" id="seisBox">
+        <div class="field" data-ec><label for="ag">a<sub>g</sub>/g</label><input id="ag" type="number" step="0.01"></div>
+        <div class="field" data-ec><label for="qf">性能系数 q</label><input id="qf" type="number" step="0.1"></div>
+        <div class="field" data-gb><label for="amax">α<sub>max</sub></label><select id="amax"><option value="0.04">6 度 0.05g · 0.04</option><option value="0.08" selected>7 度 0.10g · 0.08</option><option value="0.12">7 度 0.15g · 0.12</option><option value="0.16">8 度 0.20g · 0.16</option><option value="0.24">8 度 0.30g · 0.24</option><option value="0.32">9 度 0.40g · 0.32</option></select></div>
+      </div>
+      <div class="grid2" style="margin-top:8px" id="windBox" hidden>
+        <div class="field"><label for="wq">基本风压 <span class="unit">kPa</span></label><input id="wq" type="number" step="0.05"></div>
+        <div class="field"><label for="wcf">体型系数 C<sub>f</sub></label><input id="wcf" type="number" step="0.1"></div>
+      </div>
+      <label class="toggle" style="margin-top:10px"><input type="checkbox" id="auto" checked> 不满足时自动加大截面（最多 4 轮）</label>
+      <div class="status" id="runStatus" style="margin-top:6px"></div>
+    </section>
+  </aside>
+
+  <section class="sheet" aria-label="结果">
+    <div class="kpis" id="kpis"></div>
+    <div class="viewer" id="viewer">
+      <canvas id="cv" aria-label="三维模型，拖动旋转，滚轮或双指缩放"></canvas>
+      <div class="vbar">
+        <button type="button" id="vFit">全景</button>
+        <button type="button" id="vRebar" aria-pressed="false">全部钢筋</button>
+        <button type="button" id="vSlab" aria-pressed="true">楼板</button>
+        <button type="button" id="vFocus">聚焦所选</button>
+      </div>
+      <div class="legend"><span><i class="sw" style="background:var(--conc)"></i>满足</span><span><i class="sw" style="background:var(--bad)"></i>不满足</span><span><i class="sw" style="background:var(--sel)"></i>所选</span><span><i class="sw" style="background:var(--rebar)"></i>纵筋</span><span><i class="sw" style="background:var(--steel)"></i>箍筋</span></div>
+      <div class="hint" id="hint">点选构件查看配筋 · 拖动旋转 · Shift/右键平移</div>
+    </div>
+
+    <div>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="member">构件</button>
+        <button role="tab" aria-selected="false" data-tab="moment">弯矩图</button>
+        <button role="tab" aria-selected="false" data-tab="table">配筋表</button>
+        <button role="tab" aria-selected="false" data-tab="calc">荷载与位移</button>
+        <button role="tab" aria-selected="false" data-tab="export">导出 FreeCAD</button>
+      </div>
+      <div class="pane" id="pane-member" role="tabpanel"></div>
+      <div class="pane" id="pane-moment" role="tabpanel" hidden>
+        <div class="field" style="max-width:260px;margin-bottom:10px"><label for="lineSel">框架轴线</label><select id="lineSel"></select></div>
+        <div class="diag" id="diag"></div>
+        <p class="note">ULS 包络弯矩 kNm（蓝：跨中正弯矩，画在梁下；红：支座负弯矩，画在梁上）。</p>
+      </div>
+      <div class="pane" id="pane-table" role="tabpanel" hidden><div class="tablewrap" id="tbl"></div></div>
+      <div class="pane" id="pane-calc" role="tabpanel" hidden></div>
+      <div class="pane" id="pane-export" role="tabpanel" hidden>
+        <div class="export">
+          <div class="card">
+            <h3>FreeCAD 宏（推荐）</h3>
+            <ol>
+              <li>下载宏文件，改名为 <code>rc_frame.FCMacro</code>（或直接复制代码）。</li>
+              <li>FreeCAD → 宏 → 宏… → 选中执行；或粘贴到 视图 → 面板 → Python 控制台。</li>
+              <li>生成 混凝土 / 钢筋 / 楼板 三组对象，并保存 <code>~/rc_frame.FCStd</code>、<code>.step</code>、<code>.ifc</code>。</li>
+            </ol>
+            <div class="btns"><button class="primary" id="dlMacro" type="button">下载宏 (.txt)</button><button id="cpMacro" type="button">复制宏代码</button></div>
+            <div class="status" id="macroStatus"></div>
+          </div>
+          <div class="card">
+            <h3>通过 FreeCAD MCP 让 Claude 直接画</h3>
+            <p>安装 <code>neka-nat/freecad-mcp</code> 插件并在 FreeCAD 中点击 Start RPC Server，在 Claude Code 执行 <code>claude mcp add freecad -- uvx freecad-mcp</code>。然后把下载的 <code>design.json</code> 发给 Claude，说"用 rc-frame-fem skill 在 FreeCAD 里建模"。</p>
+            <div class="btns"><button id="dlDesign" type="button">design.json</button><button id="dlModel" type="button">model.json</button><button id="dlReport" type="button">计算书 .md</button></div>
+            <div class="status" id="dlStatus"></div>
+          </div>
+        </div>
+        <textarea id="fallbackText" rows="8" hidden aria-label="文件内容（下载不可用时手动复制）" style="margin-top:12px;font-family:var(--f-mono);font-size:11.5px"></textarea>
+      </div>
+    </div>
+    <p class="warnbox">初步设计工具：未计二阶效应、扭转、强柱弱梁、节点、基础、锚固搭接与裂缝。照片识别的尺寸为估算值。施工前须由注册结构工程师复核。</p>
+  </section>
+</main>
