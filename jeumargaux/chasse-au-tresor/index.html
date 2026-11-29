@@ -62,6 +62,9 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
 .stats div{flex:1;background:rgba(255,255,255,.07);border-radius:14px;padding:10px 6px}
 .stats b{display:block;font-size:22px}
 .stats span{font-size:11px;opacity:.65;text-transform:uppercase;letter-spacing:1px}
+#zooGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;margin:10px 0;max-height:55vh;overflow:auto}
+#zooGrid button{font-size:30px;line-height:1;padding:8px 0;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer}
+#zooGrid button.on{background:rgba(255,204,51,.35);transform:scale(1.08)}
 #zoo{font-size:26px;letter-spacing:2px;margin:6px 0 2px;min-height:30px}
 </style>
 </head>
@@ -118,7 +121,18 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
       <button id="tAnimal" class="on" data-t="tAnimal">🐾 Visage → animal</button>
     </div>
     <button class="go" id="bStart" data-t="start">Ouvrir la caméra et jouer</button>
+    <button class="go alt" id="bZoo" data-t="zooBtn">🐾 Écouter les animaux</button>
     <p class="note" data-t="note">Monte le son ! Sur iPhone, désactive le mode silencieux. Sur ordinateur : fais glisser l'écran pour regarder autour.</p>
+  </div>
+</div>
+
+<!-- Ménagerie : écouter tous les animaux -->
+<div class="screen" id="sZoo" hidden>
+  <div class="card">
+    <h1 data-t="zooTitle">La ménagerie</h1>
+    <p data-t="zooTip" style="font-size:14px">Touche un animal pour l'entendre. Ils se cachent tous dans le jeu !</p>
+    <div id="zooGrid"></div>
+    <button class="go alt" id="zooClose" data-t="zooClose">Fermer</button>
   </div>
 </div>
 
@@ -182,7 +196,7 @@ const T = {
     noFace:'Personne en vue…',faceOk:'Gardien repéré !',tipFace:"Vise le visage d'une personne, ou appuie sur 🔄 pour te filmer.",
     tipFire:'Vise une lampe allumée ou une fenêtre lumineuse.',faceFail:'Têtes d’animaux indisponibles (réseau ?)',
     frontCam:'Caméra avant : reviens à l’arrière 🔄 pour voir les trésors',hintCost:'Indice −5',
-    fled:'Il s’enfuit ! Vite !'},
+    fled:'Il s’enfuit ! Vite !',zooBtn:'🐾 Écouter les animaux',zooTitle:'La ménagerie',zooTip:"Touche un animal pour l'entendre. Ils se cachent tous dans le jeu !",zooClose:'Fermer'},
   zh:{found:'已找到',step:'关卡',score:'分数',time:'时间',signal:'探测器',title:'AR 寻宝',
     intro:'宝藏和小动物藏在你周围。举起手机，原地转一圈，竖起耳朵仔细听！',
     modeL:'模式',mQuest:'🧩 冒险',mFree:'💎 自由寻宝',
@@ -208,7 +222,7 @@ const T = {
     noFace:'还没看到人…',faceOk:'发现守卫！',tipFace:'对准一个人的脸，或者按 🔄 拍自己。',
     tipFire:'对准一盏开着的灯或明亮的窗户。',faceFail:'动物头像不可用（网络？）',
     frontCam:'前置摄像头：按 🔄 切回后置才能看到宝藏',hintCost:'提示 −5',
-    fled:'它跑了！快追！'}
+    fled:'它跑了！快追！',zooBtn:'🐾 听听动物叫声',zooTitle:'动物园',zooTip:'点一下动物，听听它的叫声。它们都会藏在游戏里！',zooClose:'关闭'}
 };
 let lang = 'fr';
 try { lang = localStorage.getItem('artresor.lang') || ((navigator.language||'').startsWith('zh') ? 'zh' : 'fr'); } catch(e){}
@@ -249,10 +263,10 @@ const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 
 // ================= État =================
 const LEVELS = {
-  easy:{n:5, na:3, v1:20, v2:34, size:7},
-  mid: {n:7, na:4, v1:15, v2:26, size:6},
-  hard:{n:10,na:5, v1:11, v2:19, size:5},
-  quest:{n:0,na:2, v1:16, v2:28, size:6.5}
+  easy:{n:5, na:5, v1:20, v2:34, size:7},
+  mid: {n:7, na:7, v1:15, v2:26, size:6},
+  hard:{n:10,na:9, v1:11, v2:19, size:5},
+  quest:{n:0,na:4, v1:16, v2:28, size:6.5}
 };
 const S = { mode:'quest', level:'easy', fxFire:true, fxAnimal:true, camOk:false, facing:'environment', mirrored:false };
 let mode = 'drag';
@@ -291,7 +305,7 @@ const worldShown = () => !(mode === 'gyro' && S.facing === 'user');
 const AU = { ctx:null, master:null, sfx:null, music:null, noise:null, sfxOn:true, musicOn:true, mNext:0, mStep:0, mel:7 };
 function audioInit(ctx){
   AU.ctx = ctx;
-  AU.master = ctx.createGain(); AU.master.connect(ctx.destination);
+  AU.master = ctx.createGain(); const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .2; AU.master.connect(comp).connect(ctx.destination);
   AU.sfx = ctx.createGain(); AU.sfx.gain.value = AU.sfxOn ? 1 : 0; AU.sfx.connect(AU.master);
   // petite réverbération pour donner de l'espace
   const rev = ctx.createConvolver(), len = Math.floor(ctx.sampleRate*1.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -330,25 +344,172 @@ function nz(dest, t0, dur, ft, fr, Q, vol, a=.004){
   g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(vol, t0+a); g.gain.exponentialRampToValueAtTime(.0001, t0+dur);
   s.connect(f).connect(g).connect(dest); s.start(t0, Math.random()*.5); s.stop(t0+dur+.05);
 }
-// Cris d'animaux (k = hauteur : >1 aigu / affolé)
-const SND = {
-  cat(d,t,k){ osc(d,'sawtooth',t,.6,[[0,480*k],[.13,820*k],[.45,560*k],[.6,500*k]],.45,{f:['bandpass',1300*k,1.3],a:.04}); osc(d,'triangle',t,.6,[[0,960*k],[.13,1640*k],[.45,1100*k]],.12,{a:.04}); },
-  dog(d,t,k){ for (let i=0;i<2;i++){ const s=t+i*.24; osc(d,'sawtooth',s,.14,[[0,340*k],[.1,190*k]],.55,{f:['lowpass',1600,1]}); nz(d,s,.11,'bandpass',900*k,1,.45); } },
-  yip(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.2,.18,[[0,700*k],[.07,1150*k],[.17,650*k]],.4,{f:['bandpass',1500*k,1.2]}); },
-  owl(d,t,k){ osc(d,'sine',t,.34,[[0,430*k],[.3,395*k]],.6,{vib:[5,6],a:.05}); osc(d,'sine',t+.45,.65,[[0,410*k],[.6,360*k]],.6,{vib:[5,7],a:.06}); },
-  frog(d,t,k){ osc(d,'square',t,.3,[[0,140*k],[.3,118*k]],.3,{am:28,f:['lowpass',1000,1]}); osc(d,'square',t+.38,.22,[[0,150*k],[.2,125*k]],.3,{am:30,f:['lowpass',1000,1]}); },
-  bird(d,t,k){ for (let i=0;i<3;i++) osc(d,'sine',t+i*.12,.09,[[0,2600*k],[.07,3900*k]],.28,{a:.005}); },
-  duck(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.25,.18,[[0,640*k],[.16,470*k]],.85,{f:['bandpass',1100*k,4],am:55}); },
-  chicken(d,t,k){ for (let i=0;i<3;i++) osc(d,'square',t+i*.17,.09,[[0,540*k],[.07,440*k]],.32,{f:['bandpass',950*k,3]}); osc(d,'square',t+.55,.45,[[0,600*k],[.2,820*k],[.42,520*k]],.3,{f:['bandpass',1000*k,3]}); },
-  pig(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.38,.32,[[0,190*k],[.12,270*k],[.3,170*k]],.55,{f:['lowpass',800,2],am:36}); },
-  cow(d,t,k){ osc(d,'sawtooth',t,1.05,[[0,150*k],[.3,138*k],[1,108*k]],.5,{f:['lowpass',700,2],a:.15,vib:[4,3],hold:.7}); },
-  monkey(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.2,.16,[[0,360*k],[.12,540*k]],.4,{f:['bandpass',1200*k,1.5]}); osc(d,'sawtooth',t+.45,.5,[[0,600*k],[.25,950*k],[.5,700*k]],.4,{f:['bandpass',1400*k,1.5]}); },
-  squeak(d,t,k){ for (let i=0;i<2;i++) osc(d,'sine',t+i*.15,.12,[[0,2800*k],[.05,3500*k],[.11,2600*k]],.3,{a:.005}); },
-  snuffle(d,t,k){ for (let i=0;i<4;i++) nz(d,t+i*.09,.06,'bandpass',1800*k,2,.45); },
-  roar(d,t,k){ osc(d,'sawtooth',t,1,[[0,110*k],[.2,150*k],[1,80*k]],.55,{f:['lowpass',650,1],vib:[18,14],a:.08}); nz(d,t,.95,'lowpass',500,1,.45,.1); },
-  neigh(d,t,k){ osc(d,'sawtooth',t,.85,[[0,700*k],[.1,1050*k],[.75,600*k]],.4,{f:['bandpass',1500*k,1],vib:[14,45],a:.03}); },
-  bee(d,t,k){ osc(d,'sawtooth',t,.8,[[0,220*k],[.4,240*k],[.8,210*k]],.5,{f:['bandpass',600,2],vib:[9,12],a:.08}); }
+// ===== Voix animale : source (cordes vocales + souffle) → bouche/gorge (formants) → enveloppe =====
+// o.dur, o.vol, o.f0 [[frac,Hz]...], o.form [[frac,[F1,F2,F3..]]...], o.env [[frac,amp]...],
+// o.vib [Hz,profondeur], o.am [Hz,profondeur 0..1], o.jit (rugosité, Hz), o.breath (souffle 0..1),
+// o.drive (voix éraillée), o.q (finesse des résonances), o.fg (gain de chaque formant), o.dry (son direct), o.wave
+const DRIVES = {};
+function driveCurve(k){
+  if (DRIVES[k]) return DRIVES[k];
+  const n = 1024, c = new Float32Array(n), tk = Math.tanh(k);
+  for (let i=0;i<n;i++){ const x = i/(n-1)*2-1; c[i] = Math.tanh(k*x)/tk; }
+  return DRIVES[k] = c;
+}
+function ramp(param, pts, t0, dur, exp){
+  pts.forEach(([f,v],j) => {
+    if (j === 0) param.setValueAtTime(v, t0);
+    else if (exp) param.exponentialRampToValueAtTime(Math.max(1,v), t0+f*dur);
+    else param.linearRampToValueAtTime(v, t0+f*dur);
+  });
+}
+function voice(d, t0, o){
+  const c = AU.ctx, dur = o.dur, end = t0 + dur + .08;
+  const out = c.createGain();
+  out.gain.setValueAtTime(.0001, t0);
+  (o.env || [[0,0],[.06,1],[.75,.85],[1,0]]).forEach(([f,a]) => out.gain.linearRampToValueAtTime(Math.max(.0001, a*(o.vol ?? .5)), t0+f*dur));
+  out.connect(d);
+  // la source passe d'abord par la « gorge » (saturation), puis par les résonances
+  const src = c.createGain();
+  let pre = src;
+  if (o.drive){ const ws = c.createWaveShaper(); ws.curve = driveCurve(o.drive); src.connect(ws); pre = ws; }
+  if (o.form){
+    const nF = o.form[0][1].length, fg = o.fg || [1,.7,.45,.3], q = o.q || 7;
+    for (let i=0;i<nF;i++){
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      ramp(bp.frequency, o.form.map(([f,fs]) => [f, fs[i]]), t0, dur, true);
+      const g = c.createGain(); g.gain.value = fg[i] * Math.sqrt(q) * 1.2;
+      pre.connect(bp).connect(g).connect(out);
+    }
+  }
+  if (o.dry || !o.form){ const g = c.createGain(); g.gain.value = o.dry ?? 1; pre.connect(g).connect(out); }
+  if (o.f0){
+    const os = c.createOscillator(); os.type = o.wave || 'sawtooth';
+    ramp(os.frequency, o.f0, t0, dur, true);
+    if (o.vib){ const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg).connect(os.frequency); l.start(t0); l.stop(end); }
+    if (o.jit){ const n = c.createBufferSource(), lp = c.createBiquadFilter(), ng = c.createGain(); n.buffer = AU.noise; n.loop = true; lp.type = 'lowpass'; lp.frequency.value = 60; ng.gain.value = o.jit*12; n.connect(lp).connect(ng).connect(os.frequency); n.start(t0, Math.random()*.5); n.stop(end); }
+    let s = os;
+    if (o.am){ const ag = c.createGain(), l = c.createOscillator(), lg = c.createGain(); ag.gain.value = 1 - o.am[1]/2; l.frequency.value = o.am[0]; lg.gain.value = o.am[1]/2; l.connect(lg).connect(ag.gain); os.connect(ag); s = ag; l.start(t0); l.stop(end); }
+    const vg = c.createGain(); vg.gain.value = o.voiced ?? .6; s.connect(vg).connect(src);
+    os.start(t0); os.stop(end);
+  }
+  if (o.breath){
+    const n = c.createBufferSource(), g = c.createGain(); n.buffer = AU.noise; n.loop = true; g.gain.value = o.breath;
+    let s = n;
+    if (o.am && !o.f0){ const ag = c.createGain(), l = c.createOscillator(), lg = c.createGain(); ag.gain.value = 1 - o.am[1]/2; l.frequency.value = o.am[0]; lg.gain.value = o.am[1]/2; l.connect(lg).connect(ag.gain); n.connect(ag); s = ag; l.start(t0); l.stop(end); }
+    s.connect(g).connect(src); n.start(t0, Math.random()*.5); n.stop(end);
+  }
+}
+const sc = (pts, k) => pts.map(([f,v]) => [f, v*k]);
+const scF = (pts, k) => pts.map(([f,v]) => [f, v.map(x => x*k)]);
+// voyelles (en Hz) — un petit animal a une bouche courte : formants plus hauts (k)
+const VW = { i:[320,2300,3100], e:[480,1900,2700], a:[780,1250,2650], o:[520,900,2500], u:[330,780,2300], m:[260,1050,2200], ae:[680,1650,2500] };
+const V = (k, ...seq) => seq.map(([f,v]) => [f, VW[v].map(x => x*k)]);
+
+// Cris d'animaux : RAW[nom](sortie, instant, k) ; k > 1 = plus aigu / affolé
+const RAW = {
+  // —— maison & ferme ——
+  cat(d,t,k){ voice(d,t,{dur:.8,vol:.5,f0:sc([[0,520],[.25,780],[.6,700],[1,470]],k),form:V(1.45*k,[0,'m'],[.15,'i'],[.45,'a'],[.85,'u'],[1,'u']),
+    vib:[6,12],jit:6,breath:.06,q:6,env:[[0,0],[.08,1],[.7,.85],[1,0]]}); },
+  kitten(d,t,k){ RAW.cat(d,t,1.35*k); },
+  dog(d,t,k){ for (let i=0;i<2;i++) voice(d,t+i*.26,{dur:.17,vol:.75,f0:sc([[0,430],[.25,520],[1,260]],k*(1-i*.06)),form:V(1.15*k,[0,'ae'],[.35,'a'],[1,'o']),
+    jit:35,breath:.55,drive:2.5,q:5,env:[[0,0],[.05,1],[.35,.75],[1,0]]}); },
+  woof(d,t,k){ for (let i=0;i<2;i++) voice(d,t+i*.38,{dur:.24,vol:.85,f0:sc([[0,230],[.3,260],[1,140]],k),form:V(.9*k,[0,'u'],[.35,'a'],[1,'o']),
+    jit:25,breath:.5,drive:3,q:5,env:[[0,0],[.06,1],[.4,.8],[1,0]]}); },
+  yip(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.17,{dur:.11,vol:.6,f0:sc([[0,800],[.3,1050],[1,700]],k),form:V(1.4*k,[0,'i'],[1,'a']),jit:40,breath:.35,drive:2,q:5}); },
+  cow(d,t,k){ voice(d,t,{dur:1.5,vol:.75,f0:sc([[0,105],[.2,140],[.7,128],[1,92]],k),form:V(1*k,[0,'m'],[.25,'u'],[.6,'o'],[1,'u']),
+    vib:[5,3],jit:5,breath:.08,q:8,drive:1.4,env:[[0,0],[.12,.7],[.3,1],[.85,.9],[1,0]]}); },
+  bison(d,t,k){ voice(d,t,{dur:1,vol:.8,f0:sc([[0,80],[.3,95],[1,70]],k),form:V(.85*k,[0,'m'],[.4,'o'],[1,'u']),jit:12,breath:.3,drive:3,q:6,am:[22,.5]}); },
+  sheep(d,t,k){ voice(d,t,{dur:.95,vol:.6,f0:sc([[0,270],[.15,330],[1,265]],k),form:V(1.1*k,[0,'m'],[.12,'ae'],[.5,'a'],[1,'a']),
+    am:[9,.75],jit:14,breath:.12,q:6,env:[[0,0],[.06,1],[.8,.8],[1,0]]}); },
+  goat(d,t,k){ voice(d,t,{dur:.85,vol:.6,f0:sc([[0,430],[.2,520],[1,420]],k),form:V(1.2*k,[0,'m'],[.15,'e'],[1,'e']),
+    am:[13,.85],jit:25,breath:.15,drive:1.6,q:6}); },
+  pig(d,t,k){ for (let i=0;i<2;i++) voice(d,t+i*.36,{dur:.28,vol:.7,f0:sc([[0,170],[.35,330],[1,210]],k),form:V(1*k,[0,'m'],[.4,'o'],[1,'u']),
+    am:[38,.6],jit:30,breath:.25,drive:2,q:5}); },
+  boar(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.22,{dur:.16,vol:.75,f0:sc([[0,95],[1,80]],k),form:V(.85*k,[0,'o'],[1,'u']),jit:20,breath:.6,drive:3,q:4,am:[30,.7]}); },
+  neigh(d,t,k){ voice(d,t,{dur:1.35,vol:.6,f0:sc([[0,750],[.1,1150],[.5,880],[.85,620],[1,420]],k),form:V(1.2*k,[0,'i'],[.5,'e'],[1,'a']),
+    vib:[17,70],am:[17,.45],jit:20,breath:.22,drive:1.6,q:6,env:[[0,0],[.05,1],[.7,.8],[1,0]]});
+    voice(d,t+1.4,{dur:.3,vol:.5,breath:1,form:[[0,[400,900]],[1,[300,700]]],q:2,env:[[0,0],[.1,1],[1,0]]}); },
+  zebra(d,t,k){ for (let i=0;i<4;i++){ voice(d,t+i*.3,{dur:.13,vol:.55,breath:.8,f0:sc([[0,900],[1,800]],k),voiced:.3,form:V(1.2*k,[0,'i'],[1,'i']),q:4});
+    voice(d,t+i*.3+.14,{dur:.14,vol:.6,f0:sc([[0,300],[1,260]],k),form:V(1*k,[0,'a'],[1,'o']),drive:2.5,jit:20,breath:.3,q:5}); } },
+  donkey(d,t,k){ for (let i=0;i<3;i++){ const s = t+i*.85;
+    voice(d,s,{dur:.38,vol:.6,f0:sc([[0,950],[1,1050]],k),voiced:.35,breath:.7,form:V(1.25*k,[0,'i'],[1,'i']),q:5,drive:1.5});
+    voice(d,s+.4,{dur:.42,vol:.75,f0:sc([[0,260],[.3,300],[1,210]],k),form:V(1*k,[0,'a'],[1,'o']),jit:20,breath:.2,drive:3,q:6}); } },
+  rooster(d,t,k){ const segs = [[.13,560,620,'o'],[.1,650,700,'a'],[.24,760,800,'u'],[.75,820,600,'o']]; let s = t;
+    for (const [du,a,b,v] of segs){ voice(d,s,{dur:du,vol:.6,f0:sc([[0,a],[.3,(a+b)/2+40],[1,b]],k),form:V(1.35*k,[0,v],[1,v]),jit:22,breath:.15,drive:2.2,q:6,am:du>.2?[25,.25]:null,env:[[0,0],[.08,1],[.8,.9],[1,0]]}); s += du+.03; } },
+  chicken(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.16,{dur:.08,vol:.55,f0:sc([[0,360],[1,300]],k),form:V(1.3*k,[0,'a'],[1,'o']),jit:25,breath:.35,drive:1.8,q:5});
+    voice(d,t+.55,{dur:.42,vol:.6,f0:sc([[0,420],[.3,720],[1,480]],k),form:V(1.35*k,[0,'a'],[.5,'ae'],[1,'o']),jit:30,breath:.2,drive:2,q:6}); },
+  chick(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.18,{dur:.12,vol:.35,wave:'triangle',f0:sc([[0,3000],[.4,4200],[1,3600]],k),env:[[0,0],[.15,1],[.6,.8],[1,0]]}); },
+  duck(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.27,{dur:.2,vol:.7*(1-i*.15),f0:sc([[0,300],[.3,340],[1,260]],k),form:V(1.3*k,[0,'ae'],[1,'a']),
+    am:[62,.7],jit:25,breath:.15,drive:3,q:4,fg:[.6,1,.7]}); },
+  goose(d,t,k){ for (let i=0;i<2;i++) voice(d,t+i*.35,{dur:.28,vol:.65,f0:sc([[0,480],[.4,580],[1,470]],k),form:V(1.4*k,[0,'a'],[1,'ae']),am:[40,.4],jit:30,breath:.2,drive:2.5,q:5}); },
+  turkey(d,t,k){ voice(d,t,{dur:.85,vol:.6,f0:sc([[0,520],[.3,600],[1,420]],k),vib:[26,140],am:[26,.85],form:V(1.3*k,[0,'o'],[1,'u']),jit:20,breath:.2,drive:1.8,q:5}); },
+  // —— petits animaux ——
+  mouse(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.13+Math.random()*.03,{dur:.07,vol:.32,wave:'sine',f0:sc([[0,3600],[.4,4500],[1,3300]],k*rnd(.9,1.1))}); },
+  squeak(d,t,k){ RAW.mouse(d,t,.85*k); },
+  squirrel(d,t,k){ for (let i=0;i<7;i++) nz(d, t+i*.075, .035, 'bandpass', 3200*k, 3, .55, .002);
+    voice(d,t+.58,{dur:.16,vol:.32,wave:'sine',f0:sc([[0,2800],[.5,3800],[1,2600]],k)}); },
+  snuffle(d,t,k){ for (let i=0;i<5;i++) voice(d,t+i*.1+Math.random()*.03,{dur:.06,vol:.5,breath:1,form:[[0,[1400*k,2600*k]],[1,[1100*k,2200*k]]],q:4,env:[[0,0],[.1,1],[1,0]]});
+    voice(d,t+.55,{dur:.06,vol:.18,wave:'sine',f0:[[0,2600*k],[1,3000*k]]}); },
+  raccoon(d,t,k){ voice(d,t,{dur:.6,vol:.45,f0:sc([[0,750],[.5,900],[1,700]],k),am:[32,.9],form:V(1.4*k,[0,'i'],[1,'e']),jit:20,breath:.3,q:5}); },
+  otter(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.16,{dur:.1,vol:.35,wave:'triangle',f0:sc([[0,1700],[.5,2400],[1,1900]],k)}); },
+  hiss(d,t,k){ voice(d,t,{dur:1.1,vol:.45,breath:1,form:[[0,[4500*k,7000*k]],[1,[4200*k,6500*k]]],q:2,dry:.15,env:[[0,0],[.2,1],[.7,.8],[1,0]]}); },
+  frog(d,t,k){ voice(d,t,{dur:.24,vol:.75,wave:'square',f0:sc([[0,32],[1,42]],k),form:[[0,[650*k,1500*k]],[1,[720*k,1600*k]]],q:9,breath:.05});
+    voice(d,t+.3,{dur:.17,vol:.75,wave:'square',f0:sc([[0,44],[1,50]],k),form:[[0,[700*k,1600*k]],[1,[760*k,1700*k]]],q:9,breath:.05}); },
+  cricket(d,t,k){ for (let g=0;g<2;g++) for (let i=0;i<3;i++) voice(d,t+g*.5+i*.11,{dur:.08,vol:.25,wave:'sine',f0:[[0,4600*k],[1,4500*k]],am:[38,1]}); },
+  bee(d,t,k){ voice(d,t,{dur:1.2,vol:.5,f0:sc([[0,215],[.3,240],[.7,225],[1,205]],k),vib:[4,10],form:[[0,[480,1200,2600]],[1,[520,1300,2800]]],q:3,dry:.25,jit:8,env:[[0,0],[.25,1],[.75,1],[1,0]]}); },
+  snail(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.22,{dur:.12,vol:.35,wave:'sine',f0:[[0,260*k],[1,720*k]],env:[[0,0],[.2,1],[1,0]]}); },
+  sparkle(d,t,k){ [0,4,7,12,16].forEach((n,i) => voice(d,t+i*.07,{dur:.35,vol:.18,wave:'sine',f0:[[0,1568*k*Math.pow(2,n/12)],[1,1568*k*Math.pow(2,n/12)]],env:[[0,0],[.03,1],[1,0]]})); },
+  bat(d,t,k){ for (let i=0;i<5;i++) voice(d,t+i*.07,{dur:.035,vol:.22,wave:'sine',f0:[[0,9500*k],[1,6500*k]]}); },
+  // —— oiseaux ——
+  bird(d,t,k){ let s = t; const n = 6 + (Math.random()*5|0);
+    for (let i=0;i<n;i++){ const du = rnd(.05,.13), a = rnd(2600,4800)*k, b = a*rnd(.75,1.35);
+      voice(d,s,{dur:du,vol:.28,wave:'sine',f0:[[0,a],[1,b]],am:Math.random()<.25?[45,.8]:null,env:[[0,0],[.15,1],[.7,.8],[1,0]]}); s += du + rnd(.01,.06); } },
+  cuckoo(d,t,k){ for (let r=0;r<2;r++){ const s = t+r*.85;
+    voice(d,s,{dur:.24,vol:.5,wave:'triangle',f0:[[0,720*k],[1,700*k]],form:[[0,[700*k,1400*k]],[1,[700*k,1400*k]]],q:2,dry:.6,env:[[0,0],[.15,1],[.7,.8],[1,0]]});
+    voice(d,s+.3,{dur:.38,vol:.5,wave:'triangle',f0:[[0,575*k],[1,560*k]],form:[[0,[560*k,1100*k]],[1,[560*k,1100*k]]],q:2,dry:.6,env:[[0,0],[.12,1],[.6,.8],[1,0]]}); } },
+  dove(d,t,k){ [[.25,330],[.5,400],[.3,350],[.3,340]].reduce((s,[du,f]) => { voice(d,s,{dur:du,vol:.45,wave:'triangle',f0:[[0,f*k],[.4,f*1.06*k],[1,f*.94*k]],form:[[0,[f*k,800]],[1,[f*k,800]]],q:2,dry:.5,breath:.05,am:[7,.2],env:[[0,0],[.3,1],[.7,.8],[1,0]]}); return s+du+.08; }, t); },
+  owl(d,t,k){ const hoo = (s,du,f) => voice(d,s,{dur:du,vol:.6,wave:'triangle',f0:[[0,f*k],[.25,f*1.05*k],[1,f*.88*k]],form:[[0,[420*k,850*k]],[1,[400*k,800*k]]],q:3,dry:.5,breath:.08,vib:[5,5],env:[[0,0],[.25,1],[.7,.8],[1,0]]});
+    hoo(t,.45,420); hoo(t+.95,.14,430); voice(d,t+1.15,{dur:.8,vol:.55,wave:'triangle',f0:[[0,430*k],[1,370*k]],form:[[0,[420*k,850*k]],[1,[400*k,800*k]]],q:3,dry:.5,breath:.08,am:[11,.6]}); },
+  crow(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.42,{dur:.32,vol:.6,f0:sc([[0,560],[.25,620],[1,440]],k),form:V(1.6*k,[0,'a'],[1,'ae']),jit:60,breath:.55,drive:3.5,q:3}); },
+  parrot(d,t,k){ voice(d,t,{dur:.42,vol:.55,f0:sc([[0,900],[.3,1350],[1,800]],k),form:V(1.9*k,[0,'a'],[.5,'ae'],[1,'e']),am:[32,.5],jit:90,breath:.5,drive:3,q:3});
+    voice(d,t+.5,{dur:.25,vol:.5,f0:sc([[0,1100],[1,1500]],k),form:V(1.9*k,[0,'e'],[1,'i']),jit:70,breath:.4,drive:2.5,q:3}); },
+  gull(d,t,k){ voice(d,t,{dur:.5,vol:.55,f0:sc([[0,900],[.2,1550],[1,1100]],k),form:V(1.8*k,[0,'i'],[.3,'a'],[1,'o']),jit:30,breath:.2,drive:2.2,q:5});
+    for (let i=0;i<4;i++) voice(d,t+.6+i*.15,{dur:.11,vol:.45,f0:sc([[0,1300],[1,1150]],k),form:V(1.8*k,[0,'a'],[1,'a']),jit:30,breath:.2,drive:2,q:5}); },
+  eagle(d,t,k){ voice(d,t,{dur:.9,vol:.45,f0:sc([[0,2100],[.25,2700],[1,1800]],k),vib:[28,160],am:[28,.6],form:[[0,[2400*k,3600*k]],[1,[2200*k,3300*k]]],q:4,dry:.3,breath:.3,jit:40}); },
+  peacock(d,t,k){ for (let i=0;i<2;i++) voice(d,t+i*.75,{dur:.6,vol:.55,f0:sc([[0,780],[.35,1300],[1,900]],k),form:V(1.6*k,[0,'e'],[.4,'a'],[1,'o']),jit:30,breath:.25,drive:2.5,q:5}); },
+  penguin(d,t,k){ for (let i=0;i<4;i++){ voice(d,t+i*.42,{dur:.18,vol:.5,f0:sc([[0,620],[1,700]],k),voiced:.4,breath:.6,form:V(1.3*k,[0,'i'],[1,'e']),q:5,drive:1.5});
+    voice(d,t+i*.42+.19,{dur:.2,vol:.6,f0:sc([[0,420],[1,350]],k),form:V(1.2*k,[0,'a'],[1,'o']),jit:20,breath:.2,drive:2.5,q:5}); } },
+  // —— grands animaux ——
+  elephant(d,t,k){ voice(d,t,{dur:1.4,vol:.7,f0:sc([[0,330],[.15,620],[.6,570],[1,360]],k),form:[[0,[800*k,1700*k,2900*k,4200*k]],[.5,[900*k,1900*k,3100*k,4400*k]],[1,[700*k,1500*k,2700*k,4000*k]]],
+    am:[23,.45],jit:25,breath:.35,drive:4,q:4,env:[[0,0],[.05,1],[.7,.85],[1,0]]}); },
+  roar(d,t,k){ voice(d,t,{dur:1.7,vol:.85,f0:sc([[0,85],[.25,150],[.6,130],[1,65]],k),form:V(.85*k,[0,'o'],[.3,'a'],[1,'o']),
+    am:[24,.6],jit:25,breath:.85,drive:3.5,q:5,env:[[0,0],[.25,1],[.7,.8],[1,0]]}); },
+  growl(d,t,k){ voice(d,t,{dur:1.1,vol:.7,f0:sc([[0,95],[.5,110],[1,85]],k),form:V(.8*k,[0,'u'],[.5,'o'],[1,'u']),am:[30,.8],jit:30,breath:.6,drive:3,q:5}); },
+  trex(d,t,k){ voice(d,t,{dur:2.1,vol:.95,f0:sc([[0,55],[.25,95],[.6,80],[1,40]],k),form:V(.55*k,[0,'o'],[.3,'a'],[1,'u']),
+    am:[17,.6],jit:20,breath:.9,drive:5,q:5,env:[[0,0],[.25,1],[.75,.8],[1,0]]});
+    voice(d,t,{dur:2.1,vol:.5,wave:'sine',f0:[[0,42],[1,32]],env:[[0,0],[.3,1],[1,0]]}); },
+  sauropod(d,t,k){ voice(d,t,{dur:2.2,vol:.75,f0:sc([[0,62],[.4,85],[1,52]],k),vib:[3,3],form:V(.6*k,[0,'m'],[.5,'o'],[1,'u']),jit:6,breath:.2,drive:1.6,q:7,env:[[0,0],[.3,1],[.8,.8],[1,0]]}); },
+  howl(d,t,k){ voice(d,t,{dur:2.3,vol:.6,f0:sc([[0,320],[.25,620],[.75,600],[1,420]],k),form:V(1*k,[0,'u'],[.4,'o'],[1,'u']),vib:[5,9],jit:4,breath:.1,q:8,env:[[0,0],[.15,1],[.8,.9],[1,0]]}); },
+  monkey(d,t,k){ let s = t; for (let i=0;i<7;i++){ const f = 300 + i*60, du = .14 - i*.008;
+      voice(d,s,{dur:du,vol:.45+i*.04,f0:sc([[0,f],[1,f*1.15]],k),form:V(1.3*k,[0,i%2?'a':'u'],[1,i%2?'a':'u']),breath:.35,jit:20,q:5,drive:1.5}); s += du+.04; }
+    for (let i=0;i<2;i++) voice(d,s+.05+i*.32,{dur:.28,vol:.6,f0:sc([[0,1000],[.4,1250],[1,950]],k),form:V(1.6*k,[0,'a'],[1,'ae']),jit:60,breath:.4,drive:3,q:4}); },
+  gorilla(d,t,k){ for (let i=0;i<8;i++) voice(d,t+i*.11,{dur:.09,vol:.8,wave:'sine',f0:[[0,110*k],[1,65*k]],breath:.3,form:[[0,[200,500]],[1,[160,400]]],q:2,dry:1,env:[[0,0],[.05,1],[1,0]]});
+    RAW.growl(d,t+1,k*.9); },
+  camel(d,t,k){ voice(d,t,{dur:1.3,vol:.65,f0:sc([[0,95],[.4,130],[1,85]],k),form:V(.85*k,[0,'a'],[.5,'o'],[1,'a']),am:[17,.9],jit:35,breath:.55,drive:3,q:4}); },
+  llama(d,t,k){ voice(d,t,{dur:.9,vol:.45,f0:sc([[0,200],[.5,240],[1,190]],k),form:V(1*k,[0,'m'],[1,'m']),q:7,breath:.05,vib:[5,4]}); },
+  hum(d,t,k){ voice(d,t,{dur:1.4,vol:.5,f0:sc([[0,92],[.5,100],[1,88]],k),form:V(.8*k,[0,'m'],[1,'m']),q:7,breath:.05,vib:[4,2]}); },
+  hippo(d,t,k){ for (let i=0;i<4;i++) voice(d,t+i*.28,{dur:.22,vol:.75,f0:sc([[0,190],[.3,230],[1,160]],k*(1-i*.05)),form:V(.9*k,[0,'a'],[1,'o']),jit:20,breath:.4,drive:3.5,q:5}); },
+  rhino(d,t,k){ voice(d,t,{dur:.35,vol:.6,breath:1,form:[[0,[500,1100]],[1,[350,800]]],q:2,dry:.3,env:[[0,0],[.08,1],[1,0]]}); RAW.growl(d,t+.45,k*1.1); },
+  croc(d,t,k){ voice(d,t,{dur:1.5,vol:.8,f0:sc([[0,48],[.5,58],[1,44]],k),form:V(.6*k,[0,'o'],[1,'u']),am:[14,.8],jit:8,breath:.5,drive:3,q:5}); RAW.hiss(d,t+1.4,.7*k); },
+  seal(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.3,{dur:.2,vol:.65,f0:sc([[0,300],[.3,340],[1,250]],k),form:V(1*k,[0,'a'],[1,'o']),jit:25,breath:.3,drive:2.5,q:5}); },
+  roo(d,t,k){ for (let i=0;i<3;i++) voice(d,t+i*.2,{dur:.12,vol:.6,breath:.9,f0:sc([[0,140],[1,110]],k),voiced:.4,form:V(.9*k,[0,'a'],[1,'o']),q:4,drive:2}); },
+  fox(d,t,k){ voice(d,t,{dur:.6,vol:.55,f0:sc([[0,780],[.3,1250],[1,620]],k),form:V(1.4*k,[0,'i'],[.4,'a'],[1,'o']),jit:45,breath:.45,drive:2.8,q:4}); },
+  sloth(d,t,k){ voice(d,t,{dur:1.1,vol:.35,wave:'triangle',f0:[[0,1500*k],[.5,1650*k],[1,1450*k]],form:[[0,[1500*k,3000*k]],[1,[1500*k,3000*k]]],q:3,dry:.5,breath:.15,env:[[0,0],[.3,1],[.8,.8],[1,0]]}); }
 };
+// volume équilibré entre les animaux (mesuré hors-ligne : chaque cri atteint le même niveau)
+const SND_NORM = {"cat":1.32,"kitten":1.32,"dog":0.55,"woof":0.56,"yip":0.69,"cow":0.89,"bison":0.67,"sheep":1.59,"goat":0.74,"pig":0.91,"boar":0.65,"neigh":1.01,"zebra":0.83,"donkey":0.66,"rooster":0.5,"chicken":0.91,"chick":2.94,"duck":0.65,"goose":0.67,"turkey":0.63,"mouse":2.5,"squeak":2.5,"squirrel":2.26,"snuffle":1.17,"raccoon":3.04,"otter":2.5,"hiss":1.08,"frog":1.79,"cricket":3.33,"bee":1.52,"snail":2.38,"sparkle":1.85,"bat":3.85,"bird":2.94,"cuckoo":1.11,"dove":1.32,"owl":0.87,"crow":0.5,"parrot":0.56,"gull":0.77,"eagle":1.35,"peacock":0.61,"penguin":0.74,"elephant":0.59,"roar":0.55,"growl":0.68,"trex":0.52,"sauropod":0.83,"howl":1.75,"monkey":0.47,"gorilla":0.58,"camel":0.74,"llama":1.71,"hum":2.06,"hippo":0.57,"rhino":0.7,"croc":0.64,"seal":0.67,"roo":0.71,"fox":0.59,"sloth":1.37};
+const SND = {};
+for (const n in RAW) SND[n] = (d, t, k=1) => { const g = AU.ctx.createGain(); g.gain.value = SND_NORM[n] || 1; g.connect(d); RAW[n](g, t, k); };
 function rustle(d,t){ for (let i=0;i<4;i++) nz(d, t+i*.06+Math.random()*.03, .09, 'highpass', 2500+Math.random()*1500, .7, .28); }
 function crackle(d,t){ nz(d, t, .025+Math.random()*.03, 'highpass', 2500+Math.random()*3000, .8, .15+Math.random()*.2, .001); }
 // spatialise un son selon sa direction dans le monde
@@ -470,7 +631,8 @@ function drawFireLayer(dt){
 }
 
 // ================= 🐾 Visage → animal (MediaPipe) =================
-const HEADS = [['🐱','cat'],['🐶','dog'],['🦊','yip'],['🐼','snuffle'],['🐯','roar'],['🦁','roar'],['🐻','roar'],['🐸','frog'],['🐵','monkey'],['🐰','squeak'],['🐨','snuffle'],['🐷','pig'],['🐮','cow'],['🦄','neigh'],['🐔','chicken']];
+const HEADS = [['🐱','cat'],['🐶','woof'],['🦊','fox'],['🐼','snuffle'],['🐯','roar'],['🦁','roar'],['🐻','growl'],['🐸','frog'],['🐵','monkey'],['🐰','squeak'],
+  ['🐨','snuffle'],['🐷','pig'],['🐮','cow'],['🦄','neigh'],['🐔','chicken'],['🐺','howl'],['🐴','neigh'],['🐭','mouse'],['🐹','mouse'],['🐲','trex'],['🦉','owl'],['🐧','penguin'],['🐗','boar'],['🐑','sheep']];
 const FD = { state:'off', det:null, tracks:[], lastT:0, next:Math.floor(Math.random()*HEADS.length) };
 const MP_VER = '1.2.0', MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
 // modèle « longue portée » : voit aussi les visages à quelques mètres ; « courte portée » en secours
@@ -546,11 +708,26 @@ function bubble(x, y, txt){
 
 // ================= 🐾 Animaux qui se promènent et se cachent =================
 const SPECIES = [
-  {e:'🐈',s:'cat'},{e:'🐕',s:'dog'},{e:'🐇',s:'squeak'},{e:'🦔',s:'snuffle',slow:.7},{e:'🐸',s:'frog'},
-  {e:'🦆',s:'duck'},{e:'🐓',s:'chicken'},{e:'🐖',s:'pig'},{e:'🐄',s:'cow',big:1.25,slow:.7},{e:'🐒',s:'monkey'},
-  {e:'🐢',s:'snuffle',slow:.45},{e:'🐦',s:'bird',fly:1},{e:'🦜',s:'bird',fly:1},{e:'🐝',s:'bee',fly:1,small:.7},{e:'🦊',s:'yip'}
+  // maison & ferme
+  {e:'🐈',s:'cat'},{e:'🐕',s:'dog'},{e:'🐩',s:'yip',small:.85},{e:'🐄',s:'cow',big:1.3,slow:.7},{e:'🐂',s:'bison',big:1.3,slow:.7},
+  {e:'🐑',s:'sheep'},{e:'🐐',s:'goat'},{e:'🐖',s:'pig'},{e:'🐗',s:'boar'},{e:'🐎',s:'neigh',big:1.35},{e:'🐓',s:'rooster'},
+  {e:'🐔',s:'chicken'},{e:'🐤',s:'chick',small:.6},{e:'🦆',s:'duck'},{e:'🦢',s:'goose',big:1.1},{e:'🦃',s:'turkey'},
+  // petits animaux
+  {e:'🐇',s:'squeak',move:'hop'},{e:'🐁',s:'mouse',small:.6},{e:'🐀',s:'mouse',small:.75},{e:'🦔',s:'snuffle',slow:.7,small:.8},
+  {e:'🦝',s:'raccoon'},{e:'🦨',s:'hiss'},{e:'🦦',s:'otter'},{e:'🦫',s:'snuffle'},{e:'🐸',s:'frog',move:'hop',small:.85},
+  {e:'🐢',s:'snuffle',slow:.4},{e:'🦎',s:'hiss',small:.75,move:'slither'},{e:'🐍',s:'hiss',move:'slither',slow:.7},
+  {e:'🐌',s:'snail',slow:.18,small:.6},{e:'🐛',s:'snail',slow:.25,small:.6,move:'slither'},{e:'🐞',s:'sparkle',small:.5},{e:'🦗',s:'cricket',small:.55,move:'hop'},
+  // sauvages
+  {e:'🦊',s:'fox'},{e:'🐒',s:'monkey'},{e:'🦍',s:'gorilla',big:1.3,slow:.7},{e:'🦥',s:'sloth',slow:.22},{e:'🦘',s:'roo',big:1.2,move:'hop'},
+  {e:'🐅',s:'roar',big:1.3},{e:'🐆',s:'growl',big:1.2},{e:'🦓',s:'zebra',big:1.3},{e:'🦒',s:'hum',big:1.6,slow:.7},{e:'🐘',s:'elephant',big:1.6,slow:.6},
+  {e:'🦏',s:'rhino',big:1.4,slow:.7},{e:'🦛',s:'hippo',big:1.4,slow:.6},{e:'🐪',s:'camel',big:1.4,slow:.7},{e:'🦙',s:'llama',big:1.2},
+  {e:'🐊',s:'croc',big:1.3,slow:.5,move:'slither'},{e:'🦭',s:'seal',slow:.5},{e:'🐧',s:'penguin',slow:.6},{e:'🦚',s:'peacock',big:1.2},{e:'🦩',s:'goose',big:1.2},
+  {e:'🦖',s:'trex',big:1.7},{e:'🦕',s:'sauropod',big:1.8,slow:.5},
+  // dans les airs
+  {e:'🐦',s:'bird',fly:1},{e:'🐦',s:'cuckoo',fly:1},{e:'🦜',s:'parrot',fly:1},{e:'🕊️',s:'dove',fly:1},{e:'🦅',s:'eagle',fly:1,big:1.2},
+  {e:'🦉',s:'owl',fly:1},{e:'🦇',s:'bat',fly:1,small:.8},{e:'🐝',s:'bee',fly:1,small:.6},{e:'🦋',s:'sparkle',fly:1,small:.7}
 ];
-const THIEF = {e:'🐿️', s:'squeak', thief:1};
+const THIEF = {e:'🐿️', s:'squirrel', thief:1};
 const OWL = {e:'🦉', s:'owl', fly:1};
 const GROUND = [-30*D2R, -9*D2R], SKY = [14*D2R, 42*D2R];
 function makeBushes(n){
@@ -598,7 +775,7 @@ function updAnimals(now, dt){
       if (Math.random() < dt*.35) pickDir(a);
       if (Math.random() < dt*.12){ a.state = 'idle'; a.st = rnd(1,2.5); }
       else if (a.st <= 0){
-        const b = a.sp.fly ? null : freeBush(a);
+        const b = (a.sp.fly || (a.sp.big||1) >= 1.3) ? null : freeBush(a);
         if (b){ a.state = 'goto'; a.bush = b; b.hider = a; } else a.st = rnd(3,6);
       }
     } else if (a.state === 'idle'){
@@ -614,7 +791,7 @@ function updAnimals(now, dt){
       if (a.st <= 0){ a.bush.hider = null; a.bush.shakeT = now; a.bush = null; a.state = 'walk'; a.st = rnd(3,6); pickDir(a); }
     } else if (a.state === 'flee' && a.st <= 0){
       a.vaz /= 3;
-      const b = a.sp.fly ? null : freeBush(a);
+      const b = (a.sp.fly || (a.sp.big||1) >= 1.3) ? null : freeBush(a);
       if (b && Math.random() < .7){ a.state = 'goto'; a.bush = b; b.hider = a; } else { a.state = 'walk'; a.st = rnd(2,4); pickDir(a); }
     }
     if (a.state !== 'hide' && a.state !== 'idle'){
@@ -631,7 +808,7 @@ function updAnimals(now, dt){
     } else a.look = Math.max(0, a.look - dt);
     // il crie de temps en temps : c'est comme ça qu'on le trouve
     if (now > a.nextCall){
-      a.nextCall = now + (a.role === 'thief' || a.role === 'owl' ? rnd(2200,4200) : rnd(4500,9000));
+      a.nextCall = now + (a.role === 'thief' || a.role === 'owl' ? rnd(2200,4200) : rnd(4500,9000) * Math.max(1, animals.length/5));
       if (soundOK()) SND[a.sp.s](spatial(a.d, a.role === 'bonus' ? .65 : .95, a.state === 'hide' ? .35 : 0), now0(), rnd(.95,1.08));
     }
   }
@@ -666,6 +843,8 @@ function drawCritter(a, x, y, r, now){
   }
   let bob = 0, rock = 0, sx = 1;
   if (sp.fly){ bob = Math.sin(a.phase*2)*r*.25; sx = .8 + .2*Math.abs(Math.sin(a.phase*6)); }
+  else if (a.state !== 'idle' && sp.move === 'hop'){ const h = Math.sin(a.phase*Math.PI*.5); bob = -Math.max(0,h)*r*.9; rock = -h*.15; }
+  else if (a.state !== 'idle' && sp.move === 'slither'){ rock = Math.sin(a.phase*Math.PI*.6)*.08; sx = 1 + Math.sin(a.phase*Math.PI*1.2)*.06; }
   else if (a.state !== 'idle'){ bob = -Math.abs(Math.sin(a.phase*Math.PI))*r*.28; rock = Math.sin(a.phase*Math.PI)*.12; }
   else bob = -Math.abs(Math.sin(now/300+a.ph))*r*.05;
   if (!sp.fly){ cx.fillStyle = 'rgba(0,0,0,.28)'; cx.beginPath(); cx.ellipse(x, y+size*.38, size*.36, size*.09, 0, 0, 7); cx.fill(); }
@@ -789,7 +968,7 @@ function makeFree(){
     const k = objs.length === lv.n-1 ? 'crown' : (Math.random() < .25 ? 'gem' : 'chest');
     objs.push(mkObj(d, k, {pts:TYPES[k].pts}));
   }
-  makeBushes(lv.na + 3);
+  makeBushes(Math.min(11, lv.na + 3));
   shuffle(SPECIES.slice()).slice(0, lv.na).forEach(sp => spawnAnimal(sp, 'free'));
 }
 
@@ -826,7 +1005,7 @@ function setStep(n){
   hintUntil = 0;
   objs = objs.filter(o => o.found);
   if (n === 0){
-    makeBushes(6);
+    makeBushes(8);
     spawnAnimal(THIEF, 'thief');
     shuffle(SPECIES.slice()).slice(0, L().na).forEach(sp => spawnAnimal(sp, 'bonus'));
   } else if (n === 1){
@@ -1239,10 +1418,7 @@ async function startOrientation(){
 }
 
 $('bStart').onclick = async () => {
-  try {
-    if (!AU.ctx) audioInit(new (window.AudioContext||window.webkitAudioContext)());
-    AU.ctx.resume();
-  } catch(e){ console.warn('audio', e); AU.ctx = null; }
+  audioStart();
   const oriP = startOrientation();
   const camOk = await startCamera();
   await oriP;
@@ -1250,6 +1426,26 @@ $('bStart').onclick = async () => {
   $('sStart').hidden = true;
   newGame(camOk);
 };
+
+// 🐾 ménagerie
+function audioStart(){
+  try { if (!AU.ctx) audioInit(new (window.AudioContext||window.webkitAudioContext)()); AU.ctx.resume(); } catch(e){ console.warn('audio', e); AU.ctx = null; }
+}
+$('bZoo').onclick = () => {
+  audioStart();
+  const grid = $('zooGrid');
+  if (!grid.children.length){
+    const seen = new Set(), list = [THIEF, OWL, ...SPECIES, ...HEADS.filter(h => '🐺🦁🐻🦄🐲🐼'.includes(h[0])).map(h => ({e:h[0], s:h[1]}))];
+    for (const sp of list){
+      const key = sp.e + sp.s; if (seen.has(key)) continue; seen.add(key);
+      const b = document.createElement('button'); b.textContent = sp.e; b.title = sp.s;
+      b.onclick = () => { if (!soundOK()) return; SND[sp.s](bus(0, 1), now0(), 1); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 500); };
+      grid.appendChild(b);
+    }
+  }
+  $('sZoo').hidden = false;
+};
+$('zooClose').onclick = () => $('sZoo').hidden = true;
 
 function newGame(camOk){
   score = 0; parts = []; objs = []; flames = []; animals = []; bushes = []; caughtList = [];
@@ -1290,7 +1486,7 @@ $('bMenu').onclick = () => { $('sEnd').hidden = true; playing = false; ready = f
 
 applyLang();
 if (/[?&]debug\b/.test(location.search)) window.__ar = { get objs(){return objs;}, get animals(){return animals;}, get bushes(){return bushes;}, Q, FD, FA, S, AU, SND, tap, setStep, fwd:forward,
-  get mode(){return mode;}, get score(){return score;}, get flames(){return flames.length;}, makeRiddle, audioInit, rustle, crackle, fanfare, jingle, creak, scary, startle };
+  get mode(){return mode;}, get score(){return score;}, get flames(){return flames.length;}, makeRiddle, audioInit, RAW, rustle, crackle, fanfare, jingle, creak, scary, startle };
 })();
 </script>
 </body>
