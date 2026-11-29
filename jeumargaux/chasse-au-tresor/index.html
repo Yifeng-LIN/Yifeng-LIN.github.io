@@ -26,9 +26,9 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
 .ib{pointer-events:auto;width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .ib:active{transform:scale(.94)}
 .ib[disabled]{opacity:.4}
-#quest{width:min(420px,100%);background:rgba(40,26,8,.78);border:1px solid rgba(255,204,51,.45);border-radius:16px;padding:10px 13px;font-size:14px;line-height:1.45;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 20px #0006}
+.ib.off{opacity:.45}
+#quest{width:min(420px,100%);background:rgba(40,26,8,.78);border:1px solid rgba(255,204,51,.45);border-radius:16px;padding:10px 13px;font-size:14px;line-height:1.45;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 20px #0006;pointer-events:auto;cursor:pointer}
 #quest[hidden]{display:none}
-#quest{pointer-events:auto;cursor:pointer}
 #quest.mini .body{display:none}
 #quest .tg{float:right;opacity:.6;font-size:12px;margin-left:8px}
 #quest b{color:var(--gold)}
@@ -47,7 +47,6 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
 .card h1{font-size:27px;margin-bottom:6px}
 .card .big{font-size:52px;line-height:1;margin-bottom:8px}
 .card p{font-size:15px;line-height:1.5;opacity:.85;margin:8px 0}
-.card ul{text-align:left;font-size:14px;line-height:1.55;opacity:.85;margin:10px 4px 10px 22px}
 .lbl{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.55;margin-top:14px}
 .seg{display:flex;gap:8px;justify-content:center;margin:8px 0}
 .seg button{flex:1;padding:10px 6px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
@@ -63,6 +62,7 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
 .stats div{flex:1;background:rgba(255,255,255,.07);border-radius:14px;padding:10px 6px}
 .stats b{display:block;font-size:22px}
 .stats span{font-size:11px;opacity:.65;text-transform:uppercase;letter-spacing:1px}
+#zoo{font-size:26px;letter-spacing:2px;margin:6px 0 2px;min-height:30px}
 </style>
 </head>
 <body>
@@ -81,6 +81,7 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
     <button class="ib" id="bHint" title="Indice">🧭</button>
     <button class="ib" id="bShot" title="Photo">📸</button>
     <button class="ib" id="bFlip" title="Caméra">🔄</button>
+    <button class="ib" id="bMusic" title="Musique">🎵</button>
     <button class="ib" id="bSound" title="Son">🔊</button>
   </div>
 </div>
@@ -97,7 +98,7 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
   <div class="card">
     <div class="big">🗺️</div>
     <h1 data-t="title">Chasse au trésor AR</h1>
-    <p data-t="intro">Des trésors invisibles sont cachés tout autour de toi. Lève ton téléphone et tourne sur toi-même pour les trouver !</p>
+    <p data-t="intro">Des trésors et des animaux sont cachés tout autour de toi. Lève ton téléphone, tourne sur toi-même et écoute bien !</p>
     <div class="lbl" data-t="modeL">Mode</div>
     <div class="seg" id="modeSeg">
       <button data-m="quest" class="on" data-t="mQuest">🧩 Aventure</button>
@@ -106,9 +107,9 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
     <p id="modeTxt" style="font-size:13.5px"></p>
     <div id="diffBox" hidden>
       <div class="seg" id="diff">
-        <button data-d="easy" class="on" data-t="easy">Facile · 5</button>
-        <button data-d="mid" data-t="mid">Moyen · 7</button>
-        <button data-d="hard" data-t="hard">Difficile · 10</button>
+        <button data-d="easy" class="on" data-t="easy">Facile</button>
+        <button data-d="mid" data-t="mid">Moyen</button>
+        <button data-d="hard" data-t="hard">Difficile</button>
       </div>
     </div>
     <div class="lbl" data-t="magic">Magie de la caméra</div>
@@ -117,7 +118,7 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
       <button id="tAnimal" class="on" data-t="tAnimal">🐾 Visage → animal</button>
     </div>
     <button class="go" id="bStart" data-t="start">Ouvrir la caméra et jouer</button>
-    <p class="note" data-t="note">Sur ordinateur, ou sans gyroscope : fais glisser l'écran pour regarder autour de toi.</p>
+    <p class="note" data-t="note">Monte le son ! Sur iPhone, désactive le mode silencieux. Sur ordinateur : fais glisser l'écran pour regarder autour.</p>
   </div>
 </div>
 
@@ -126,6 +127,7 @@ html,body{height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:
   <div class="card">
     <div class="big">🏆</div>
     <h1 id="eTitle"></h1>
+    <div id="zoo"></div>
     <div class="stats">
       <div><b id="eScore">0</b><span data-t="score">Points</span></div>
       <div><b id="eTime">0:00</b><span data-t="time">Temps</span></div>
@@ -156,55 +158,57 @@ const $ = id => document.getElementById(id);
 // ================= Langue =================
 const T = {
   fr:{found:'Trouvés',step:'Étape',score:'Points',time:'Temps',signal:'Détecteur',title:'Chasse au trésor AR',
-    intro:"Des trésors invisibles sont cachés tout autour de toi. Lève ton téléphone et tourne sur toi-même pour les trouver !",
+    intro:"Des trésors et des animaux sont cachés tout autour de toi. Lève ton téléphone, tourne sur toi-même et écoute bien !",
     modeL:'Mode',mQuest:'🧩 Aventure',mFree:'💎 Chasse libre',
-    modeQuest:"Une vraie enquête en 4 étapes : la carte → le gardien animal → la clé gelée à faire fondre au feu → l'énigme des 3 coffres. Chaque indice mène au suivant.",
-    modeFree:"Trouve tous les trésors cachés autour de toi le plus vite possible.",
-    easy:'Facile · 5',mid:'Moyen · 7',hard:'Difficile · 10',magic:'Magie de la caméra',
+    modeQuest:"Une enquête en 4 étapes : l'écureuil voleur → le gardien animal → la clé gelée à faire fondre au feu → l'énigme des 3 coffres. Chaque indice mène au suivant.",
+    modeFree:"Trouve les trésors invisibles et attrape les animaux qui se promènent et se cachent dans les buissons.",
+    easy:'Facile',mid:'Moyen',hard:'Difficile',magic:'Magie de la caméra',
     tFire:'🔥 Lumière → feu',tAnimal:'🐾 Visage → animal',
-    start:'Ouvrir la caméra et jouer',note:"Sur ordinateur, ou sans gyroscope : fais glisser l'écran pour regarder autour de toi.",
+    start:'Ouvrir la caméra et jouer',note:"Monte le son ! Sur iPhone, désactive le mode silencieux. Sur ordinateur : fais glisser l'écran pour regarder autour.",
     winFree:'Bravo, tout est trouvé !',winQuest:'Le trésor du roi est à toi !',best:'Record',again:'Nouvelle chasse',menu:'Changer de mode',photo:'Photo souvenir',
     photoTip:"Sur iPhone : appui long sur l'image pour l'enregistrer.",save:'Enregistrer',close:'Continuer à chercher',
     h0:'Glacial',h1:'Froid',h2:'Tiède',h3:'Chaud',h4:'Brûlant !',calib:'Calibrage…',noCam:'Caméra indisponible : mode ciel étoilé',
     drag:'Fais glisser pour regarder autour',newRec:'🎉 Nouveau record !',
     chest:'Coffre',gem:'Diamant',crown:'Couronne',back:'← Jeux',lang:'中文',
-    q0:"<b>Étape 1 · La carte</b><br>📜 Une vieille carte au trésor flotte <b>en hauteur</b>, quelque part autour de toi. Lève les yeux et tourne-toi !",
+    q0:"<b>Étape 1 · L'écureuil voleur</b><br>🐿️ Un écureuil a volé la carte au trésor ! Il court partout et se cache dans les buissons. <b>Écoute ses petits cris</b> 🔊 pour savoir de quel côté il est, puis <b>touche-le</b>. Un buisson qui bouge ? Touche-le pour le faire sortir !",
     q1:"<b>Étape 2 · Le gardien</b><br>🗺️ La carte dit : « La clé est gardée par <b>un animal</b>. » Dans la caméra, les gens deviennent des animaux : vise quelqu'un, ou retourne la caméra vers toi 🔄.",
-    q1owl:"<b>Étape 2 · Le gardien</b><br>🦉 Personne ici ? Un <b>hibou-gardien</b> s'est caché autour de toi. Trouve-le et touche-le !",
+    q1owl:"<b>Étape 2 · Le gardien</b><br>🦉 Personne ici ? Le <b>hibou-gardien</b> vole autour de toi. Écoute ses « hou-hou » et attrape-le !",
     q2:"<b>Étape 3 · La clé gelée</b><br>🧊 La clé est prise dans la glace ! Vise une <b>lumière forte</b> (lampe allumée, fenêtre, écran) : elle se transforme en feu. Garde-la au centre 2 secondes pour faire fondre la glace.",
-    q2camp:"<b>Étape 3 · La clé gelée</b><br>🔥 Pas de lumière forte ? Un <b>feu de camp</b> est apparu autour de toi. Garde-le dans le viseur 2 secondes.",
-    q3:"<b>Étape 4 · Les 3 coffres</b><br>🗝️ La clé est libre ! Le coffre est <b>au sol</b>, juste <b>à l'opposé de la carte</b> (retourne-toi). Mais il y a 3 coffres, un seul est le bon :",
-    q3b:"Les autres sont des pièges 🕷️ (−10).",
-    guardSay:'Je garde la clé ! 🗝️',mapGot:'📜 La carte !',guardGot:'🗝️ Tu as la clé… gelée !',melt:'🔥 La glace fond !',
+    q2camp:"<b>Étape 3 · La clé gelée</b><br>🔥 Pas de lumière forte ? Un <b>feu de camp</b> est apparu autour de toi — écoute-le crépiter. Garde-le dans le viseur 2 secondes.",
+    q3:"<b>Étape 4 · Les 3 coffres</b><br>🗝️ La clé est libre ! Le coffre est <b>au sol</b>, juste <b>à l'opposé de l'endroit où tu as attrapé l'écureuil</b>. Mais il y a 3 coffres, un seul est le bon :",
+    q3b:'Les autres sont des pièges 🕷️ (−10). Les animaux qui se promènent valent des points bonus !',
+    guardSay:'Je garde la clé ! 🗝️',mapGot:'📜 Tu as repris la carte !',guardGot:'🗝️ Tu as la clé… gelée !',melt:'🔥 La glace fond !',
     mimic:'🕷️ Piège ! −10',owlFind:'🦉 Le hibou te donne la clé… gelée !',fireBtn:'Chaleur',faceBtn:'Gardien',
     noFace:'Personne en vue…',faceOk:'Gardien repéré !',tipFace:"Vise le visage d'une personne, ou appuie sur 🔄 pour te filmer.",
     tipFire:'Vise une lampe allumée ou une fenêtre lumineuse.',faceFail:'Têtes d’animaux indisponibles (réseau ?)',
-    frontCam:'Caméra avant : reviens à l’arrière 🔄 pour voir les trésors',hintCost:'Indice −5'},
+    frontCam:'Caméra avant : reviens à l’arrière 🔄 pour voir les trésors',hintCost:'Indice −5',
+    fled:'Il s’enfuit ! Vite !'},
   zh:{found:'已找到',step:'关卡',score:'分数',time:'时间',signal:'探测器',title:'AR 寻宝',
-    intro:'看不见的宝藏藏在你周围。举起手机，原地转一圈，把它们找出来！',
+    intro:'宝藏和小动物藏在你周围。举起手机，原地转一圈，竖起耳朵仔细听！',
     modeL:'模式',mQuest:'🧩 冒险',mFree:'💎 自由寻宝',
-    modeQuest:'一场 4 关的推理冒险：藏宝图 → 动物守卫 → 用火融化冰冻的钥匙 → 三个宝箱的谜题。每条线索都指向下一关。',
-    modeFree:'用最快的速度找出藏在你周围的所有宝藏。',
-    easy:'简单 · 5',mid:'中等 · 7',hard:'困难 · 10',magic:'镜头魔法',
+    modeQuest:'一场 4 关的推理冒险：抓住偷地图的松鼠 → 动物守卫 → 用火融化冰冻的钥匙 → 三个宝箱的谜题。每条线索都指向下一关。',
+    modeFree:'找出看不见的宝藏，再抓住到处溜达、躲在草丛里的小动物。',
+    easy:'简单',mid:'中等',hard:'困难',magic:'镜头魔法',
     tFire:'🔥 亮光 → 火焰',tAnimal:'🐾 人脸 → 动物',
-    start:'打开摄像头开始',note:'电脑上或没有陀螺仪时：用手指 / 鼠标拖动来环顾四周。',
+    start:'打开摄像头开始',note:'把声音打开！iPhone 请关掉静音开关。电脑上用鼠标拖动来环顾四周。',
     winFree:'太棒了，全部找到！',winQuest:'国王的宝藏归你啦！',best:'最佳',again:'再来一局',menu:'换模式',photo:'寻宝合影',
     photoTip:'iPhone：长按图片即可保存。',save:'保存图片',close:'继续寻宝',
     h0:'冰冷',h1:'凉',h2:'温',h3:'热',h4:'烫！',calib:'正在校准…',noCam:'摄像头不可用：星空模式',
     drag:'拖动屏幕环顾四周',newRec:'🎉 新纪录！',
     chest:'宝箱',gem:'钻石',crown:'王冠',back:'← 游戏',lang:'Français',
-    q0:'<b>第 1 关 · 藏宝图</b><br>📜 一张古老的藏宝图飘在<b>高处</b>，就在你周围。抬头转一圈找找！',
+    q0:'<b>第 1 关 · 偷地图的松鼠</b><br>🐿️ 一只松鼠偷走了藏宝图！它到处乱跑，还会躲进草丛。<b>仔细听它的吱吱叫</b> 🔊，判断它在哪一边，然后<b>点它</b>抓住它。草丛在晃？点一下草丛把它吓出来！',
     q1:'<b>第 2 关 · 守卫</b><br>🗺️ 地图上写着：“钥匙由<b>一只动物</b>看守。” 镜头里的人都会变成动物：对准一个人，或者按 🔄 对着自己。',
-    q1owl:'<b>第 2 关 · 守卫</b><br>🦉 这里没人？一只<b>猫头鹰守卫</b>躲在你周围，找到它并点一下！',
+    q1owl:'<b>第 2 关 · 守卫</b><br>🦉 这里没人？<b>猫头鹰守卫</b>在你周围飞来飞去。听它“咕咕”叫，抓住它！',
     q2:'<b>第 3 关 · 冰冻的钥匙</b><br>🧊 钥匙被冻在冰里了！对准一个<b>很亮的东西</b>（开着的灯、窗户、屏幕），它会变成火。把火放在准星中间 2 秒，冰就化了。',
-    q2camp:'<b>第 3 关 · 冰冻的钥匙</b><br>🔥 找不到亮光？你周围出现了一堆<b>篝火</b>，把它对准在准星里 2 秒。',
-    q3:'<b>第 4 关 · 三个宝箱</b><br>🗝️ 钥匙解冻了！宝箱在<b>地上</b>，就在<b>藏宝图的正对面</b>（转过身去）。可是有 3 个宝箱，只有一个是真的：',
-    q3b:'其他的是陷阱 🕷️（−10）。',
-    guardSay:'钥匙在我这儿！🗝️',mapGot:'📜 找到藏宝图！',guardGot:'🗝️ 拿到钥匙了……可它冻住了！',melt:'🔥 冰化了！',
+    q2camp:'<b>第 3 关 · 冰冻的钥匙</b><br>🔥 找不到亮光？你周围出现了一堆<b>篝火</b>，听它噼啪响。把它对准在准星里 2 秒。',
+    q3:'<b>第 4 关 · 三个宝箱</b><br>🗝️ 钥匙解冻了！宝箱在<b>地上</b>，就在<b>你抓住松鼠的地方的正对面</b>。可是有 3 个宝箱，只有一个是真的：',
+    q3b:'其他的是陷阱 🕷️（−10）。到处溜达的小动物可以抓来加分！',
+    guardSay:'钥匙在我这儿！🗝️',mapGot:'📜 抢回藏宝图了！',guardGot:'🗝️ 拿到钥匙了……可它冻住了！',melt:'🔥 冰化了！',
     mimic:'🕷️ 陷阱！−10',owlFind:'🦉 猫头鹰把钥匙给你了……可它冻住了！',fireBtn:'热度',faceBtn:'守卫',
     noFace:'还没看到人…',faceOk:'发现守卫！',tipFace:'对准一个人的脸，或者按 🔄 拍自己。',
     tipFire:'对准一盏开着的灯或明亮的窗户。',faceFail:'动物头像不可用（网络？）',
-    frontCam:'前置摄像头：按 🔄 切回后置才能看到宝藏',hintCost:'提示 −5'}
+    frontCam:'前置摄像头：按 🔄 切回后置才能看到宝藏',hintCost:'提示 −5',
+    fled:'它跑了！快追！'}
 };
 let lang = 'fr';
 try { lang = localStorage.getItem('artresor.lang') || ((navigator.language||'').startsWith('zh') ? 'zh' : 'fr'); } catch(e){}
@@ -218,7 +222,7 @@ function applyLang(){
   if (playing && S.mode==='quest') renderQuest();
 }
 
-// ================= Maths (quaternions) =================
+// ================= Maths =================
 const qMul = (a,b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
                        a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
 function qEulerYXZ(x,y,z){
@@ -237,26 +241,30 @@ const Q_CAM = [-Math.SQRT1_2,0,0,Math.SQRT1_2];
 const angBetween = (a,b) => Math.acos(Math.max(-1,Math.min(1,dot(a,b))))/D2R;
 const dirFrom = (yw,pt) => [-Math.sin(yw)*Math.cos(pt), Math.sin(pt), -Math.cos(yw)*Math.cos(pt)];
 const yawOf = d => Math.atan2(-d[0], -d[2]);
+const wrap = a => { a = (a + Math.PI) % (2*Math.PI); if (a < 0) a += 2*Math.PI; return a - Math.PI; };
 const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 const rnd = (a,b) => a + Math.random()*(b-a);
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 
 // ================= État =================
 const LEVELS = {
-  easy:{n:5, v1:20, v2:34, size:7},
-  mid: {n:7, v1:15, v2:26, size:6},
-  hard:{n:10,v1:11, v2:19, size:5},
-  quest:{n:0,v1:16, v2:28, size:6.5}
+  easy:{n:5, na:3, v1:20, v2:34, size:7},
+  mid: {n:7, na:4, v1:15, v2:26, size:6},
+  hard:{n:10,na:5, v1:11, v2:19, size:5},
+  quest:{n:0,na:2, v1:16, v2:28, size:6.5}
 };
 const S = { mode:'quest', level:'easy', fxFire:true, fxAnimal:true, camOk:false, facing:'environment', mirrored:false };
-let mode = 'drag';            // 'gyro' | 'drag'
+let mode = 'drag';
 let ori = null, yaw = 0, pitch = 0, q = [0,0,0,1];
-let objs = [], parts = [], flames = [];
+let objs = [], parts = [], flames = [], animals = [], bushes = [];
 let score = 0, startT = 0, endT = 0, playing = false, ready = false;
-let hintUntil = 0, hintReady = 0, hintTarget = null;
-let sound = true, actx = null, nextTick = 0;
+let hintUntil = 0, hintReady = 0, caughtList = [];
+let nextTick = 0;
 let W = 0, H = 0, DPR = 1, F = 1;
 const cv = $('fx'), cx = cv.getContext('2d'), video = $('cam');
 const L = () => LEVELS[S.mode==='quest' ? 'quest' : S.level];
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
 function resize(){
   DPR = Math.min(window.devicePixelRatio||1, 2);
@@ -277,19 +285,110 @@ function updateQ(){
   } else q = qEulerYXZ(pitch, yaw, 0);
 }
 const forward = () => qRot(q,[0,0,-1]);
-// en mode gyroscope avec la caméra avant, le monde virtuel n'est pas aligné : on le cache
 const worldShown = () => !(mode === 'gyro' && S.facing === 'user');
 
-// ================= Son =================
-function beep(freq, dur, type='sine', vol=.12, when=0){
-  if (!sound || !actx) return;
-  const t0 = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t0);
-  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0+dur);
-  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0+dur+.02);
+// ================= 🔊 Audio (tout est synthétisé, aucun fichier) =================
+const AU = { ctx:null, master:null, sfx:null, music:null, noise:null, sfxOn:true, musicOn:true, mNext:0, mStep:0, mel:7 };
+function audioInit(ctx){
+  AU.ctx = ctx;
+  AU.master = ctx.createGain(); AU.master.connect(ctx.destination);
+  AU.sfx = ctx.createGain(); AU.sfx.gain.value = AU.sfxOn ? 1 : 0; AU.sfx.connect(AU.master);
+  // petite réverbération pour donner de l'espace
+  const rev = ctx.createConvolver(), len = Math.floor(ctx.sampleRate*1.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c=0;c<2;c++){ const d = ir.getChannelData(c); for (let i=0;i<len;i++) d[i] = (Math.random()*2-1)*Math.pow(1-i/len, 3); }
+  rev.buffer = ir; const rg = ctx.createGain(); rg.gain.value = .18; AU.sfx.connect(rev); rev.connect(rg).connect(AU.master);
+  AU.music = ctx.createGain(); AU.music.gain.value = AU.musicOn && AU.sfxOn ? .55 : 0; AU.music.connect(AU.master);
+  const nb = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), nd = nb.getChannelData(0);
+  for (let i=0;i<nd.length;i++) nd[i] = Math.random()*2-1;
+  AU.noise = nb;
 }
-const chime = big => [660,880,1100,1320].concat(big?[1760]:[]).forEach((f,i)=>beep(f,.25,'triangle',.14,i*.07));
-const buzz = () => { beep(180,.25,'sawtooth',.1); beep(120,.3,'sawtooth',.1,.12); };
+const now0 = () => AU.ctx.currentTime;
+// bus de sortie : volume, gauche/droite, étouffé (derrière toi / dans un buisson)
+function bus(pan=0, vol=1, muffle=0){
+  const c = AU.ctx, g = c.createGain(); g.gain.value = vol;
+  let n = g;
+  if (muffle > 0){ const lp = c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 9000 - muffle*8000; n.connect(lp); n = lp; }
+  if (c.createStereoPanner){ const p = c.createStereoPanner(); p.pan.value = clamp(pan,-1,1); n.connect(p); n = p; }
+  n.connect(AU.sfx); return g;
+}
+function osc(dest, type, t0, dur, fp, vol, o={}){
+  const c = AU.ctx, os = c.createOscillator(), g = c.createGain(); os.type = type;
+  os.frequency.setValueAtTime(fp[0][1], t0);
+  for (let i=1;i<fp.length;i++) os.frequency.linearRampToValueAtTime(fp[i][1], t0+fp[i][0]);
+  const a = o.a ?? .01;
+  g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(vol, t0+a);
+  g.gain.setValueAtTime(vol, t0+Math.max(a, dur*(o.hold ?? .55))); g.gain.exponentialRampToValueAtTime(.0001, t0+dur);
+  let n = os;
+  if (o.f){ const f = c.createBiquadFilter(); f.type = o.f[0]; f.frequency.value = o.f[1]; f.Q.value = o.f[2] || 1; n.connect(f); n = f; }
+  if (o.vib){ const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg).connect(os.frequency); l.start(t0); l.stop(t0+dur+.05); }
+  if (o.am){ const l = c.createOscillator(), lg = c.createGain(), ag = c.createGain(); ag.gain.value = .5; lg.gain.value = .5; l.frequency.value = o.am; l.connect(lg).connect(ag.gain); n.connect(ag); n = ag; l.start(t0); l.stop(t0+dur+.05); }
+  n.connect(g).connect(dest); os.start(t0); os.stop(t0+dur+.05);
+}
+function nz(dest, t0, dur, ft, fr, Q, vol, a=.004){
+  const c = AU.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = AU.noise; s.loop = true; f.type = ft; f.frequency.value = fr; f.Q.value = Q;
+  g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(vol, t0+a); g.gain.exponentialRampToValueAtTime(.0001, t0+dur);
+  s.connect(f).connect(g).connect(dest); s.start(t0, Math.random()*.5); s.stop(t0+dur+.05);
+}
+// Cris d'animaux (k = hauteur : >1 aigu / affolé)
+const SND = {
+  cat(d,t,k){ osc(d,'sawtooth',t,.6,[[0,480*k],[.13,820*k],[.45,560*k],[.6,500*k]],.45,{f:['bandpass',1300*k,1.3],a:.04}); osc(d,'triangle',t,.6,[[0,960*k],[.13,1640*k],[.45,1100*k]],.12,{a:.04}); },
+  dog(d,t,k){ for (let i=0;i<2;i++){ const s=t+i*.24; osc(d,'sawtooth',s,.14,[[0,340*k],[.1,190*k]],.55,{f:['lowpass',1600,1]}); nz(d,s,.11,'bandpass',900*k,1,.45); } },
+  yip(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.2,.18,[[0,700*k],[.07,1150*k],[.17,650*k]],.4,{f:['bandpass',1500*k,1.2]}); },
+  owl(d,t,k){ osc(d,'sine',t,.34,[[0,430*k],[.3,395*k]],.6,{vib:[5,6],a:.05}); osc(d,'sine',t+.45,.65,[[0,410*k],[.6,360*k]],.6,{vib:[5,7],a:.06}); },
+  frog(d,t,k){ osc(d,'square',t,.3,[[0,140*k],[.3,118*k]],.3,{am:28,f:['lowpass',1000,1]}); osc(d,'square',t+.38,.22,[[0,150*k],[.2,125*k]],.3,{am:30,f:['lowpass',1000,1]}); },
+  bird(d,t,k){ for (let i=0;i<3;i++) osc(d,'sine',t+i*.12,.09,[[0,2600*k],[.07,3900*k]],.28,{a:.005}); },
+  duck(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.25,.18,[[0,640*k],[.16,470*k]],.85,{f:['bandpass',1100*k,4],am:55}); },
+  chicken(d,t,k){ for (let i=0;i<3;i++) osc(d,'square',t+i*.17,.09,[[0,540*k],[.07,440*k]],.32,{f:['bandpass',950*k,3]}); osc(d,'square',t+.55,.45,[[0,600*k],[.2,820*k],[.42,520*k]],.3,{f:['bandpass',1000*k,3]}); },
+  pig(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.38,.32,[[0,190*k],[.12,270*k],[.3,170*k]],.55,{f:['lowpass',800,2],am:36}); },
+  cow(d,t,k){ osc(d,'sawtooth',t,1.05,[[0,150*k],[.3,138*k],[1,108*k]],.5,{f:['lowpass',700,2],a:.15,vib:[4,3],hold:.7}); },
+  monkey(d,t,k){ for (let i=0;i<2;i++) osc(d,'sawtooth',t+i*.2,.16,[[0,360*k],[.12,540*k]],.4,{f:['bandpass',1200*k,1.5]}); osc(d,'sawtooth',t+.45,.5,[[0,600*k],[.25,950*k],[.5,700*k]],.4,{f:['bandpass',1400*k,1.5]}); },
+  squeak(d,t,k){ for (let i=0;i<2;i++) osc(d,'sine',t+i*.15,.12,[[0,2800*k],[.05,3500*k],[.11,2600*k]],.3,{a:.005}); },
+  snuffle(d,t,k){ for (let i=0;i<4;i++) nz(d,t+i*.09,.06,'bandpass',1800*k,2,.45); },
+  roar(d,t,k){ osc(d,'sawtooth',t,1,[[0,110*k],[.2,150*k],[1,80*k]],.55,{f:['lowpass',650,1],vib:[18,14],a:.08}); nz(d,t,.95,'lowpass',500,1,.45,.1); },
+  neigh(d,t,k){ osc(d,'sawtooth',t,.85,[[0,700*k],[.1,1050*k],[.75,600*k]],.4,{f:['bandpass',1500*k,1],vib:[14,45],a:.03}); },
+  bee(d,t,k){ osc(d,'sawtooth',t,.8,[[0,220*k],[.4,240*k],[.8,210*k]],.5,{f:['bandpass',600,2],vib:[9,12],a:.08}); }
+};
+function rustle(d,t){ for (let i=0;i<4;i++) nz(d, t+i*.06+Math.random()*.03, .09, 'highpass', 2500+Math.random()*1500, .7, .28); }
+function crackle(d,t){ nz(d, t, .025+Math.random()*.03, 'highpass', 2500+Math.random()*3000, .8, .15+Math.random()*.2, .001); }
+// spatialise un son selon sa direction dans le monde
+function spatial(dWorld, vol=1, extraMuffle=0){
+  const l = qRot(qConj(q), dWorld), front = -l[2];
+  const v = vol * (.35 + .65*(front+1)/2);
+  return bus(l[0]*1.4, v, Math.max(extraMuffle, front < -.1 ? .55 : 0));
+}
+const soundOK = () => !!(AU.ctx && AU.sfxOn);
+function beep(freq, dur, type='sine', vol=.12, when=0){ if (!soundOK()) return; osc(bus(0,1), type, now0()+when, dur, [[0,freq]], vol, {a:.005, hold:.2}); }
+const chime = big => [660,880,1100,1320].concat(big?[1760]:[]).forEach((f,i)=>beep(f,.3,'triangle',.13,i*.07));
+function jingle(){ for (let i=0;i<8;i++) beep(1800+Math.random()*2200, .12, 'sine', .15, .05+i*.045); }
+function creak(){ if (!soundOK()) return; osc(bus(0,.8),'sawtooth',now0(),.45,[[0,110],[.35,230]],.6,{f:['bandpass',700,6],am:22,a:.05}); }
+function scary(){ if (!soundOK()) return; nz(bus(0,1),now0(),.5,'highpass',3000,.7,.35,.02); [196,185,174].forEach((f,i)=>beep(f,.4,'sawtooth',.08,.08+i*.14)); }
+function fanfare(){ [[523,0],[659,.14],[784,.28],[1047,.42],[784,.62],[1047,.76]].forEach(([f,w])=>beep(f,.32,'triangle',.16,w)); [262,330,392].forEach(f=>beep(f,1.3,'sine',.07,.76)); }
+function pop(){ if (!soundOK()) return; osc(bus(0,1),'sine',now0(),.15,[[0,300],[.12,900]],.3,{a:.005}); }
+
+// 🎵 petite musique d'aventure générée (I–vi–IV–V, gamme pentatonique)
+const mtof = m => 440*Math.pow(2,(m-69)/12);
+const PENTA = [60,62,64,67,69,72,74,76,79,81];
+const CHORDS = [[48,[60,64,67]],[45,[57,60,64]],[41,[60,65,69]],[43,[59,62,67]]];
+function musicTick(){
+  if (!AU.ctx || !playing || !AU.musicOn || !AU.sfxOn) return;
+  const c = AU.ctx, spb = 60/104/2;
+  if (AU.mNext < c.currentTime) AU.mNext = c.currentTime + .05;
+  while (AU.mNext < c.currentTime + .3){
+    const s = AU.mStep, bar = Math.floor(s/8) % 4, [root, triad] = CHORDS[bar], t0 = AU.mNext, m = AU.music;
+    if (s % 8 === 0) triad.forEach(n => osc(m,'sine',t0,spb*8,[[0,mtof(n)]],.035,{a:.3,hold:.7}));
+    if (s % 4 === 0) osc(m,'triangle',t0,spb*3.5,[[0,mtof(root)]],.11,{a:.01,hold:.3});
+    if (s % 8 === 6) osc(m,'triangle',t0,spb*1.5,[[0,mtof(root+7)]],.07,{a:.01,hold:.3});
+    if (Math.random() < .62){
+      AU.mel = clamp(AU.mel + pick([-2,-1,-1,0,1,1,2]), 0, PENTA.length-1);
+      osc(m,'triangle',t0,spb*1.6,[[0,mtof(PENTA[AU.mel])]],.045,{a:.01,hold:.25,f:['lowpass',2200,.7]});
+    }
+    if (s % 2 === 1) nz(m, t0, .03, 'highpass', 7000, .7, .025, .001);
+    AU.mNext += spb; AU.mStep++;
+  }
+}
+function setMusic(on){ AU.musicOn = on; $('bMusic').classList.toggle('off', !on); if (AU.music) AU.music.gain.setTargetAtTime(on && AU.sfxOn ? .55 : 0, AU.ctx.currentTime, .2); }
+function setSfx(on){ AU.sfxOn = on; $('bSound').textContent = on ? '🔊' : '🔇'; if (AU.sfx) AU.sfx.gain.setTargetAtTime(on ? 1 : 0, AU.ctx.currentTime, .05); setMusic(AU.musicOn); }
 
 // ================= Vidéo → écran =================
 const videoReady = () => S.camOk && video.readyState >= 2 && video.videoWidth > 0;
@@ -300,8 +399,7 @@ function vmap(){
 function v2s(m, x, y){ let sx = m.ox + x*m.s; if (S.mirrored) sx = W - sx; return [sx, m.oy + y*m.s]; }
 
 // ================= 🔥 Lumière → feu =================
-// Une caméra ne voit pas la chaleur : on prend les zones presque blanches (saturées) comme « chaudes ».
-const FA = { cv:document.createElement('canvas'), w:64, h:48, cells:[], blobs:[], cellPx:8, lastT:0 };
+const FA = { cv:document.createElement('canvas'), w:64, cells:[], blobs:[], cellPx:8, lastT:0 };
 FA.ctx = FA.cv.getContext('2d', {willReadFrequently:true});
 function analyzeFire(now){
   if (!S.fxFire || !videoReady()){ FA.cells = []; FA.blobs = []; return; }
@@ -309,7 +407,6 @@ function analyzeFire(now){
   FA.lastT = now;
   const m = vmap(), w = FA.w, h = Math.max(8, Math.round(w*m.vh/m.vw));
   if (FA.cv.width !== w || FA.cv.height !== h){ FA.cv.width = w; FA.cv.height = h; }
-  FA.h = h;
   FA.ctx.drawImage(video, 0, 0, w, h);
   const d = FA.ctx.getImageData(0, 0, w, h).data, hot = new Uint8Array(w*h);
   let n = 0;
@@ -318,7 +415,7 @@ function analyzeFire(now){
     if (l >= 236 && b < r + 40){ hot[i] = 1; n++; }
   }
   FA.cells = []; FA.blobs = [];
-  if (n === 0 || n > w*h*.3) return;          // rien, ou image surexposée
+  if (n === 0 || n > w*h*.3) return;
   FA.cellPx = (m.vw/w) * m.s;
   const seen = new Uint8Array(w*h), stack = [];
   for (let i=0; i<w*h; i++){
@@ -339,7 +436,6 @@ function analyzeFire(now){
     FA.cells.push(...pts);
   }
 }
-// sprites de flamme pré-dessinés
 const SPR = [
   ['rgba(255,255,225,1)','rgba(255,215,90,.55)'],
   ['rgba(255,175,45,1)','rgba(255,90,0,.45)'],
@@ -350,7 +446,6 @@ function emitFlame(x, y, size, up){
   flames.push({x:x+rnd(-.5,.5)*size*.6, y, vx:rnd(-12,12), vy:-(up||1)*rnd(50,130), age:0, life:rnd(.45,.95), s:size*rnd(.8,1.5), ph:Math.random()*6});
 }
 function drawFireLayer(dt){
-  // lueur chaude sous chaque zone lumineuse
   for (const b of FA.blobs){
     const r = Math.sqrt(b.n)*FA.cellPx*1.6 + 20, g = cx.createRadialGradient(b.x,b.y,0,b.x,b.y,r);
     g.addColorStop(0,'rgba(255,140,30,.35)'); g.addColorStop(1,'rgba(255,80,0,0)');
@@ -358,6 +453,9 @@ function drawFireLayer(dt){
   }
   const c = FA.cells, nEmit = Math.min(45, Math.ceil(c.length*.7));
   for (let i=0; i<nEmit && c.length; i++){ const p = c[(Math.random()*c.length)|0]; emitFlame(p[0], p[1], Math.max(10, FA.cellPx*1.8), Math.max(.6, FA.cellPx/10)); }
+  // ça crépite
+  const amount = FA.cells.length + (objs.some(o => o.kind==='campfire' && o.vis > 0) ? 25 : 0);
+  if (soundOK() && amount && Math.random() < Math.min(.5, amount*.012)) crackle(bus(rnd(-.3,.3), .9), now0());
   cx.save(); cx.globalCompositeOperation = 'lighter';
   for (let i=flames.length-1; i>=0; i--){
     const f = flames[i]; f.age += dt;
@@ -372,10 +470,10 @@ function drawFireLayer(dt){
 }
 
 // ================= 🐾 Visage → animal (MediaPipe) =================
-const ANIMALS = ['🐱','🐶','🦊','🐼','🐯','🦁','🐻','🐸','🐵','🐰','🐨','🐷','🐮','🦄','🐔'];
-const FD = { state:'off', det:null, tracks:[], lastT:0, next:Math.floor(Math.random()*ANIMALS.length) };
+const HEADS = [['🐱','cat'],['🐶','dog'],['🦊','yip'],['🐼','snuffle'],['🐯','roar'],['🦁','roar'],['🐻','roar'],['🐸','frog'],['🐵','monkey'],['🐰','squeak'],['🐨','snuffle'],['🐷','pig'],['🐮','cow'],['🦄','neigh'],['🐔','chicken']];
+const FD = { state:'off', det:null, tracks:[], lastT:0, next:Math.floor(Math.random()*HEADS.length) };
 const MP_VER = '1.2.0', MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
-// modèle « longue portée » : détecte aussi les visages à quelques mètres (le « courte portée » ne voit que les selfies)
+// modèle « longue portée » : voit aussi les visages à quelques mètres ; « courte portée » en secours
 const MP_MODELS = ['full','short'].map(k => `https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_${k}_range/float16/1/blaze_face_${k}_range.tflite`);
 async function loadFaces(){
   if (FD.state !== 'off') return;
@@ -397,6 +495,8 @@ async function loadFaces(){
   }
 }
 const faceAvail = () => S.fxAnimal && S.camOk && FD.state !== 'fail';
+function headSound(tr){ if (soundOK()) SND[tr.snd](bus((tr.x/W-.5)*1.6, .8), now0(), 1); }
+function newHead(tr){ const h = HEADS[FD.next++ % HEADS.length]; tr.an = h[0]; tr.snd = h[1]; }
 function updFaces(now){
   if (FD.state !== 'ready' || !S.fxAnimal || !videoReady() || now - FD.lastT < 80) return;
   FD.lastT = now;
@@ -414,22 +514,21 @@ function updFaces(now){
     }
     let tr = null, bd = 1e9;
     for (const o of FD.tracks){ const dd = Math.hypot(o.tx-x, o.ty-y); if (dd < Math.max(o.tw, w)*1.2 && dd < bd && o.seen !== now){ tr = o; bd = dd; } }
-    if (!tr){ tr = {x, y, w, ang, an:ANIMALS[FD.next++ % ANIMALS.length], first:now, bubble:'', bubbleUntil:0}; FD.tracks.push(tr); }
+    if (!tr){ tr = {x, y, w, ang, first:now, bubble:'', bubbleUntil:0}; newHead(tr); FD.tracks.push(tr); setTimeout(() => headSound(tr), 250); }
     Object.assign(tr, {tx:x, ty:y, tw:w, tang:ang, seen:now});
   }
-  FD.tracks = FD.tracks.filter(o => now - o.seen < 600);
+  FD.tracks = FD.tracks.filter(o => now - o.seen < 950);
 }
-const freshFaces = now => FD.tracks.filter(o => now - o.seen < 250);
-function drawAnimals(now){
+const freshFaces = now => FD.tracks.filter(o => now - o.seen < 500);
+function drawHeads(now){
   if (!S.fxAnimal) return;
   for (const o of FD.tracks){
     o.x += (o.tx-o.x)*.4; o.y += (o.ty-o.y)*.4; o.w += (o.tw-o.w)*.3; o.ang += (o.tang-o.ang)*.3;
-    const a = Math.max(0, Math.min(1, 1 - (now - o.seen - 250)/350)) * Math.min(1, (now-o.first)/200);
+    const a = clamp(1 - (now - o.seen - 550)/400, 0, 1) * Math.min(1, (now-o.first)/200);
     if (a <= 0) continue;
     const size = o.w*2.15;
     cx.save(); cx.globalAlpha = a; cx.translate(o.x, o.y - o.w*.18); cx.rotate(o.ang);
-    cx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.font = `${size}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     cx.fillText(o.an, 0, 0);
     cx.restore();
     if (o.bubbleUntil > now) bubble(o.x, o.y - o.w*1.35, o.bubble);
@@ -438,14 +537,157 @@ function drawAnimals(now){
 function bubble(x, y, txt){
   cx.save(); cx.font = '700 17px system-ui,sans-serif';
   const w = cx.measureText(txt).width + 24, h = 36;
-  x = Math.max(w/2+6, Math.min(W-w/2-6, x)); y = Math.max(h+70, y);
+  x = clamp(x, w/2+6, W-w/2-6); y = Math.max(h+70, y);
   cx.fillStyle = '#fff'; rr(x-w/2, y-h, w, h, 14); cx.fill();
   cx.beginPath(); cx.moveTo(x-8, y-1); cx.lineTo(x, y+10); cx.lineTo(x+8, y-1); cx.fill();
   cx.fillStyle = '#222'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, x, y-h/2);
   cx.restore();
 }
 
-// ================= Dessin des objets =================
+// ================= 🐾 Animaux qui se promènent et se cachent =================
+const SPECIES = [
+  {e:'🐈',s:'cat'},{e:'🐕',s:'dog'},{e:'🐇',s:'squeak'},{e:'🦔',s:'snuffle',slow:.7},{e:'🐸',s:'frog'},
+  {e:'🦆',s:'duck'},{e:'🐓',s:'chicken'},{e:'🐖',s:'pig'},{e:'🐄',s:'cow',big:1.25,slow:.7},{e:'🐒',s:'monkey'},
+  {e:'🐢',s:'snuffle',slow:.45},{e:'🐦',s:'bird',fly:1},{e:'🦜',s:'bird',fly:1},{e:'🐝',s:'bee',fly:1,small:.7},{e:'🦊',s:'yip'}
+];
+const THIEF = {e:'🐿️', s:'squeak', thief:1};
+const OWL = {e:'🦉', s:'owl', fly:1};
+const GROUND = [-30*D2R, -9*D2R], SKY = [14*D2R, 42*D2R];
+function makeBushes(n){
+  bushes = [];
+  const f = yawOf(forward()), base = Math.random()*Math.PI*2;
+  for (let i=0;i<n;i++){
+    const az = f + base + i*(2*Math.PI/n) + rnd(-.25,.25), el = rnd(-24,-15)*D2R;
+    bushes.push({az, el, d:dirFrom(az, el), kind:pick(['bush','bush','bush','rock','mush']), size:rnd(8,10), shakeT:-9999, hider:null, p:null, r:0});
+  }
+}
+function spawnAnimal(sp, role){
+  const f = yawOf(forward()), az = f + (Math.random()<.5?-1:1)*rnd(60,170)*D2R, band = sp.fly ? SKY : GROUND;
+  const a = {sp, role, az, el:rnd(band[0],band[1]), vaz:0, vel:0, state:'walk', st:rnd(2,5), phase:0, look:0,
+    nextCall:performance.now()+rnd(800,3000), bush:null, ph:Math.random()*6, flip:false, caughtT:0, tgt:role!=='bonus', d:null, p:null, r:0};
+  pickDir(a);
+  a.d = dirFrom(a.az, a.el);
+  animals.push(a);
+  return a;
+}
+function pickDir(a){
+  const sp = (a.sp.fly ? rnd(10,18) : rnd(5,10)) * (a.sp.slow || 1) * D2R;
+  a.vaz = (Math.random()<.5?-1:1)*sp; a.vel = rnd(-1,1)*D2R;
+}
+function freeBush(a){
+  let best = null, bd = 1e9;
+  for (const b of bushes){ if (b.hider && b.hider !== a) continue; const dd = Math.abs(wrap(b.az - a.az)); if (dd < bd){ bd = dd; best = b; } }
+  return best;
+}
+function startle(a, msg){
+  if (a.state === 'caught') return;
+  if (a.bush){ a.bush.hider = null; a.bush.shakeT = performance.now(); a.bush = null; }
+  const fy = yawOf(forward()), side = Math.sign(wrap(a.az - fy)) || (Math.random()<.5?-1:1);
+  a.state = 'flee'; a.st = 1.6; a.look = 0;
+  a.vaz = side * (a.sp.fly ? 45 : 38) * Math.max(.6, a.sp.slow || 1) * D2R; a.vel = 0;
+  if (!a.sp.fly) a.el = clamp(a.el + 4*D2R, GROUND[0], GROUND[1]);
+  if (soundOK()){ SND[a.sp.s](spatial(a.d, 1), now0(), 1.35); rustle(spatial(a.d,.8), now0()); }
+  if (msg) say(t('fled'), 1200);
+}
+function updAnimals(now, dt){
+  const f = forward();
+  for (const a of animals){
+    if (a.state === 'caught') continue;
+    a.st -= dt;
+    if (a.state === 'walk'){
+      if (Math.random() < dt*.35) pickDir(a);
+      if (Math.random() < dt*.12){ a.state = 'idle'; a.st = rnd(1,2.5); }
+      else if (a.st <= 0){
+        const b = a.sp.fly ? null : freeBush(a);
+        if (b){ a.state = 'goto'; a.bush = b; b.hider = a; } else a.st = rnd(3,6);
+      }
+    } else if (a.state === 'idle'){
+      if (a.st <= 0){ a.state = 'walk'; a.st = rnd(2,5); pickDir(a); }
+    } else if (a.state === 'goto'){
+      const dz = wrap(a.bush.az - a.az), de = a.bush.el - a.el, sp = 14*(a.sp.slow||1)*D2R, dist = Math.hypot(dz, de);
+      if (dist < 1.2*D2R){
+        a.state = 'hide'; a.az = a.bush.az; a.el = a.bush.el; a.st = a.role === 'thief' ? rnd(5,8) : rnd(6,13);
+        a.bush.shakeT = now; if (soundOK()) rustle(spatial(a.bush.d, .9, .3), now0());
+      } else { a.vaz = dz/dist*sp; a.vel = de/dist*sp; }
+    } else if (a.state === 'hide'){
+      if (Math.random() < dt*.25){ a.bush.shakeT = now; if (soundOK()) rustle(spatial(a.bush.d, .6, .3), now0()); }
+      if (a.st <= 0){ a.bush.hider = null; a.bush.shakeT = now; a.bush = null; a.state = 'walk'; a.st = rnd(3,6); pickDir(a); }
+    } else if (a.state === 'flee' && a.st <= 0){
+      a.vaz /= 3;
+      const b = a.sp.fly ? null : freeBush(a);
+      if (b && Math.random() < .7){ a.state = 'goto'; a.bush = b; b.hider = a; } else { a.state = 'walk'; a.st = rnd(2,4); pickDir(a); }
+    }
+    if (a.state !== 'hide' && a.state !== 'idle'){
+      a.az += a.vaz*dt; a.el += a.vel*dt;
+      const band = a.sp.fly ? SKY : GROUND;
+      if (a.state !== 'goto' && (a.el < band[0] || a.el > band[1])){ a.vel = -a.vel; a.el = clamp(a.el, band[0], band[1]); }
+      a.phase += dt * (Math.abs(a.vaz)/D2R * .6 + 3);
+      if (Math.abs(a.vaz) > .5*D2R) a.flip = a.vaz < 0;
+    } else a.phase += dt*2;
+    a.d = dirFrom(a.az, a.el);
+    // trop regardé ? il s'enfuit
+    if (worldShown() && (a.state === 'walk' || a.state === 'idle' || a.state === 'goto') && angBetween(a.d, f) < 8){
+      a.look += dt; if (a.look > 1.5) startle(a, true);
+    } else a.look = Math.max(0, a.look - dt);
+    // il crie de temps en temps : c'est comme ça qu'on le trouve
+    if (now > a.nextCall){
+      a.nextCall = now + (a.role === 'thief' || a.role === 'owl' ? rnd(2200,4200) : rnd(4500,9000));
+      if (soundOK()) SND[a.sp.s](spatial(a.d, a.role === 'bonus' ? .65 : .95, a.state === 'hide' ? .35 : 0), now0(), rnd(.95,1.08));
+    }
+  }
+  animals = animals.filter(a => a.state !== 'caught' || now - a.caughtT < 1200);
+}
+function drawBush(b, x, y, r, now){
+  const sh = Math.max(0, 1 - (now - b.shakeT)/600), dx = Math.sin(now/30)*r*.07*sh;
+  cx.save(); cx.translate(x+dx, y);
+  cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.ellipse(0, r*.5, r*1.15, r*.22, 0, 0, 7); cx.fill();
+  if (b.kind === 'rock'){
+    const g = cx.createLinearGradient(0,-r*.6,0,r*.5); g.addColorStop(0,'#a9adb5'); g.addColorStop(1,'#5d626b');
+    cx.fillStyle = g; cx.beginPath(); cx.moveTo(-r*1.05,r*.45); cx.quadraticCurveTo(-r*1.1,-r*.3,-r*.35,-r*.6); cx.quadraticCurveTo(r*.3,-r*.85,r*.85,-r*.25); cx.quadraticCurveTo(r*1.15,r*.15,r*1,r*.45); cx.closePath(); cx.fill();
+    cx.fillStyle='rgba(255,255,255,.18)'; cx.beginPath(); cx.ellipse(-r*.3,-r*.35,r*.3,r*.12,-.4,0,7); cx.fill();
+  } else if (b.kind === 'mush'){
+    cx.fillStyle='#f3e6cf'; rr(-r*.25,-r*.2,r*.5,r*.7,r*.15); cx.fill();
+    cx.fillStyle='#d8352a'; cx.beginPath(); cx.ellipse(0,-r*.2,r*1.05,r*.6,0,Math.PI,0); cx.fill();
+    cx.fillStyle='#fff'; [[-.5,-.45],[.1,-.6],[.55,-.35],[-.1,-.3]].forEach(([a,c])=>{ cx.beginPath(); cx.arc(a*r,c*r,r*.1,0,7); cx.fill(); });
+  } else {
+    [[-.6,.05,.5],[.6,.05,.5],[0,-.3,.6],[-.3,-.15,.5],[.32,-.12,.5],[0,.12,.55]].forEach(([a,c,s],i) => { cx.fillStyle = i%2 ? '#2f8f3a' : '#3fa94a'; cx.beginPath(); cx.arc(a*r, c*r, s*r, 0, 7); cx.fill(); });
+    cx.fillStyle='rgba(255,255,255,.12)'; cx.beginPath(); cx.arc(-r*.2,-r*.45,r*.25,0,7); cx.fill();
+    cx.fillStyle='#e23a5a'; [[-.45,-.2],[.4,-.35],[.1,.05]].forEach(([a,c])=>{ cx.beginPath(); cx.arc(a*r,c*r,r*.07,0,7); cx.fill(); });
+  }
+  cx.restore();
+}
+function drawCritter(a, x, y, r, now){
+  const sp = a.sp, size = r*2.1*(sp.big||1)*(sp.small||1);
+  if (a.state === 'caught'){
+    const k = (now - a.caughtT)/1200;
+    cx.save(); cx.globalAlpha = Math.max(0, 1-k); cx.translate(x, y - k*r*2.5); cx.rotate(k*6); cx.scale(1+k*.8, 1+k*.8);
+    cx.font = `${size}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(sp.e,0,0); cx.restore();
+    return;
+  }
+  let bob = 0, rock = 0, sx = 1;
+  if (sp.fly){ bob = Math.sin(a.phase*2)*r*.25; sx = .8 + .2*Math.abs(Math.sin(a.phase*6)); }
+  else if (a.state !== 'idle'){ bob = -Math.abs(Math.sin(a.phase*Math.PI))*r*.28; rock = Math.sin(a.phase*Math.PI)*.12; }
+  else bob = -Math.abs(Math.sin(now/300+a.ph))*r*.05;
+  if (!sp.fly){ cx.fillStyle = 'rgba(0,0,0,.28)'; cx.beginPath(); cx.ellipse(x, y+size*.38, size*.36, size*.09, 0, 0, 7); cx.fill(); }
+  cx.save(); cx.translate(x, y + bob); cx.rotate(rock); cx.scale(a.flip ? -sx : sx, 1);
+  cx.font = `${size}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillText(sp.e, 0, 0);
+  if (sp.thief){ cx.translate(size*.12, -size*.28); cx.rotate(-.3); drawScroll(0, 0, size*.18, now/1000); }
+  cx.restore();
+  cx.font = `${size*.38}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign='center'; cx.textBaseline='middle';
+  if (a.state === 'flee') cx.fillText('💨', x + (a.vaz > 0 ? size*.55 : -size*.55), y + bob);
+  else if (a.look > .5) cx.fillText('❗', x, y - size*.65 + bob);
+}
+function catchAnimal(a, now){
+  a.state = 'caught'; a.caughtT = now;
+  if (a.bush){ a.bush.hider = null; a.bush = null; }
+  caughtList.push(a.sp.e);
+  for (let i=0;i<8;i++) parts.push({x:a.p.x, y:a.p.y, vx:rnd(-160,160), vy:rnd(-380,-180), life:1.2, age:0, kind:'emo', e:pick(['💖','⭐','✨']), r:rnd(14,24)});
+  if (soundOK()){ SND[a.sp.s](bus((a.p.x/W-.5)*1.5, 1), now0(), 1.1); beep(880,.12,'triangle',.12,.05); beep(1320,.18,'triangle',.12,.15); }
+  if (navigator.vibrate) navigator.vibrate(50);
+}
+
+// ================= Dessin des trésors =================
 function rr(x,y,w,h,r){ cx.beginPath(); cx.moveTo(x+r,y); cx.arcTo(x+w,y,x+w,y+h,r); cx.arcTo(x+w,y+h,x,y+h,r); cx.arcTo(x,y+h,x,y,r); cx.arcTo(x,y,x+w,y,r); cx.closePath(); }
 function glow(x,y,r,col){
   const g = cx.createRadialGradient(x,y,0,x,y,r);
@@ -496,20 +738,15 @@ function drawCrown(x,y,r){
   [[-r,-.6],[0,-.9],[r,-.6]].forEach(([dx,dy])=>{ cx.fillStyle='#fff'; cx.beginPath(); cx.arc(x+dx,y+dy*r,.1*r,0,7); cx.fill(); });
 }
 function drawScroll(x,y,r,tt){
-  glow(x,y,r*2.5,'rgba(255,230,150,A)');
   cx.save(); cx.translate(x,y); cx.rotate(Math.sin(tt*1.3)*.12);
   const w=1.7*r, h=1.15*r;
   cx.fillStyle='#f1dfb0'; cx.fillRect(-w/2,-h/2,w,h);
   cx.strokeStyle='#9a7440'; cx.lineWidth=Math.max(1,r*.05); cx.strokeRect(-w/2,-h/2,w,h);
-  for (const sx of [-1,1]){ const g=cx.createLinearGradient(sx*w/2-.15*r,0,sx*w/2+.15*r,0); g.addColorStop(0,'#c8a868'); g.addColorStop(.5,'#fff3cf'); g.addColorStop(1,'#a8844a'); cx.fillStyle=g; rr(sx*w/2-.15*r,-h/2-.12*r,.3*r,h+.24*r,.12*r); cx.fill(); }
-  cx.setLineDash([r*.12,r*.1]); cx.strokeStyle='#8b5a2b'; cx.beginPath(); cx.moveTo(-.6*r,.3*r); cx.quadraticCurveTo(-.1*r,-.5*r,.35*r,.05*r); cx.stroke(); cx.setLineDash([]);
-  cx.strokeStyle='#d0302a'; cx.lineWidth=Math.max(1.5,r*.1); cx.beginPath(); cx.moveTo(.25*r,-.05*r); cx.lineTo(.5*r,.2*r); cx.moveTo(.5*r,-.05*r); cx.lineTo(.25*r,.2*r); cx.stroke();
+  for (const sx of [-1,1]){ cx.fillStyle='#d9bb7a'; rr(sx*w/2-.15*r,-h/2-.12*r,.3*r,h+.24*r,.12*r); cx.fill(); }
+  cx.strokeStyle='#d0302a'; cx.lineWidth=Math.max(1.5,r*.1); cx.beginPath(); cx.moveTo(.1*r,-.15*r); cx.lineTo(.4*r,.15*r); cx.moveTo(.4*r,-.15*r); cx.lineTo(.1*r,.15*r); cx.stroke();
   cx.restore();
 }
-function drawEmoji(x,y,r,e,col){
-  glow(x,y,r*2.6,col);
-  cx.save(); cx.font = `${r*2.2}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(e,x,y); cx.restore();
-}
+function drawEmoji(x,y,r,e){ cx.save(); cx.font = `${r*2.2}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(e,x,y); cx.restore(); }
 function drawCampfire(x,y,r){
   glow(x,y,r*3,'rgba(255,140,40,A)');
   cx.save(); cx.translate(x,y+.45*r);
@@ -530,14 +767,17 @@ function burst(x,y,big){
   }
 }
 const floatText = (x,y,txt) => parts.push({x,y,vx:0,vy:-70,life:1.5,age:0,kind:'txt',txt});
-
 function project(d){
   const l = qRot(qConj(q), d);
   return {l, x: W/2 + (l[0]/-l[2])*F, y: H/2 - (l[1]/-l[2])*F, front: l[2] < -0.05};
 }
 
-// ================= Mode libre : trésors =================
+// ================= Mode libre =================
 const TYPES = { chest:{pts:10}, gem:{pts:25}, crown:{pts:50} };
+function mkObj(d, kind, extra){
+  const sz = L().size * ({chest:1, gem:.75, crown:.85, campfire:1.1, qchest:1}[kind] || 1);
+  return Object.assign({d, kind, found:false, openT:0, ph:Math.random()*6.28, size:sz, tgt:true, p:null, vis:0, r:0}, extra);
+}
 function makeFree(){
   const lv = L(), f = forward(), fy = yawOf(f);
   objs = [];
@@ -549,10 +789,8 @@ function makeFree(){
     const k = objs.length === lv.n-1 ? 'crown' : (Math.random() < .25 ? 'gem' : 'chest');
     objs.push(mkObj(d, k, {pts:TYPES[k].pts}));
   }
-}
-function mkObj(d, kind, extra){
-  const sz = L().size * ({chest:1, gem:.75, crown:.85, map:.9, owl:.9, campfire:1.1, qchest:1}[kind] || 1);
-  return Object.assign({d, kind, found:false, openT:0, ph:Math.random()*6.28, size:sz, tgt:true, p:null, vis:0, r:0}, extra);
+  makeBushes(lv.na + 3);
+  shuffle(SPECIES.slice()).slice(0, lv.na).forEach(sp => spawnAnimal(sp, 'free'));
 }
 
 // ================= Mode aventure =================
@@ -573,47 +811,46 @@ function makeRiddle(){
   }
   C.push({pos:1, f:p=>p!==1, fr:"Il n'est pas au milieu.", zh:'它不在中间。'});
   const sat = cs => [0,1,2].filter(p => cs.every(c => c.f(p)));
-  const vague = C.filter(c => c.f(tgt) && sat([c]).length > 1);  // vrai mais insuffisant seul
+  const vague = C.filter(c => c.f(tgt) && sat([c]).length > 1);
   const pairs = [];
   for (let i=0;i<vague.length;i++) for (let j=i+1;j<vague.length;j++){ const s = sat([vague[i],vague[j]]); if (s.length===1 && s[0]===tgt) pairs.push([vague[i],vague[j]]); }
-  const posPairs = pairs.filter(pr => pr[0].pos || pr[1].pos), pool = posPairs.length ? posPairs : pairs;  // au moins un indice de position
-  const clues = pool.length ? pool[Math.floor(Math.random()*pool.length)] : [C.find(c => c.f(tgt) && sat([c]).length===1)];
+  const posPairs = pairs.filter(pr => pr[0].pos || pr[1].pos), pool = posPairs.length ? posPairs : pairs;
+  const clues = pool.length ? pick(pool) : [C.find(c => c.f(tgt) && sat([c]).length===1)];
   return {order, tgt, clues};
 }
-const Q = {step:0, mapDir:null, prog:0, stepT:0, riddle:null, owl:false, camp:false, done:false, pending:false};
+const Q = {step:0, mapDir:null, prog:0, stepT:0, riddle:null, owl:false, camp:false, pending:false};
 const STEP_PTS = [10, 20, 20, 50];
 
 function setStep(n){
-  const now = performance.now();
-  Object.assign(Q, {step:n, prog:0, stepT:now, owl:false, camp:false, pending:false});
+  Object.assign(Q, {step:n, prog:0, stepT:performance.now(), owl:false, camp:false, pending:false});
   hintUntil = 0;
-  const f = forward();
+  objs = objs.filter(o => o.found);
   if (n === 0){
-    const fy = yawOf(f);
-    Q.mapDir = dirFrom(fy + (Math.random()<.5?-1:1)*rnd(80,150)*D2R, rnd(38,50)*D2R);
-    objs = [mkObj(Q.mapDir, 'map')];
+    makeBushes(6);
+    spawnAnimal(THIEF, 'thief');
+    shuffle(SPECIES.slice()).slice(0, L().na).forEach(sp => spawnAnimal(sp, 'bonus'));
   } else if (n === 1){
-    objs = objs.filter(o => o.found);  // laisse finir l'animation
     if (!faceAvail()) spawnOwl();
   } else if (n === 2){
-    objs = objs.filter(o => o.found);
     if (!S.camOk || !S.fxFire) spawnCamp();
   } else if (n === 3){
-    objs = objs.filter(o => o.found);
     Q.riddle = makeRiddle();
     const base = yawOf(Q.mapDir) + Math.PI;
     Q.riddle.order.forEach((c, p) => objs.push(mkObj(dirFrom(base + (1-p)*11*D2R, -27*D2R), 'qchest', {col:COLORS[c], good:p===Q.riddle.tgt})));
+    // pas de buisson devant les coffres
+    bushes.forEach(b => { if (Math.abs(wrap(b.az - base)) < 25*D2R && !b.hider){ b.az += 50*D2R; b.d = dirFrom(b.az, b.el); } });
   }
   $('quest').classList.remove('mini');
   renderQuest();
   updHud();
 }
-function spawnAway(kind){
-  const f = forward(), fy = yawOf(f);
-  objs.push(mkObj(dirFrom(fy + (Math.random()<.5?-1:1)*rnd(70,140)*D2R, rnd(-12,15)*D2R), kind));
+function spawnOwl(){ if (Q.owl) return; Q.owl = true; spawnAnimal(OWL, 'owl'); renderQuest(); }
+function spawnCamp(){
+  if (Q.camp) return; Q.camp = true;
+  const fy = yawOf(forward());
+  objs.push(mkObj(dirFrom(fy + (Math.random()<.5?-1:1)*rnd(70,140)*D2R, rnd(-12,10)*D2R), 'campfire'));
+  renderQuest();
 }
-function spawnOwl(){ if (Q.owl) return; Q.owl = true; spawnAway('owl'); renderQuest(); }
-function spawnCamp(){ if (Q.camp) return; Q.camp = true; spawnAway('campfire'); renderQuest(); }
 function renderQuest(){
   const el = $('quest');
   if (S.mode !== 'quest' || !playing){ el.hidden = true; return; }
@@ -639,13 +876,16 @@ function stepDone(msg, x, y){
   setTimeout(() => { if (playing) setStep(next); }, 1600);
 }
 function questTick(now, dt){
+  // les animaux bonus reviennent quand on les attrape
+  if (animals.filter(a => a.role === 'bonus' && a.state !== 'caught').length < L().na && Math.random() < dt*.15)
+    spawnAnimal(pick(SPECIES), 'bonus');
   if (Q.pending) return;
   if (Q.step === 1 && !Q.owl){
     const ff = freshFaces(now);
     if (ff.length){
       Q.prog += dt;
       if (Q.prog >= 1.2){
-        const o = ff[0]; o.bubble = t('guardSay'); o.bubbleUntil = now + 2600;
+        const o = ff[0]; o.bubble = t('guardSay'); o.bubbleUntil = now + 2600; headSound(o);
         stepDone(t('guardGot'), o.x, o.y - o.w*1.5);
       }
     } else Q.prog = Math.max(0, Q.prog - dt*.6);
@@ -667,6 +907,8 @@ function frame(now){
   const dt = Math.min(.05,(now-last)/1000); last = now;
   updateQ();
   if (playing || ready){ analyzeFire(now); updFaces(now); }
+  if (ready && playing) updAnimals(now, dt);
+  musicTick();
   cx.clearRect(0,0,W,H);
   const lv = L(), f = forward(), showW = worldShown();
   let best = null, bestA = 999;
@@ -674,14 +916,13 @@ function frame(now){
   drawFireLayer(dt);
 
   if (ready && showW){
-    // les 3 coffres de l'énigme apparaissent ensemble
     const qa = objs.filter(o => o.kind==='qchest').reduce((m,o) => Math.min(m, angBetween(o.d,f)), 999);
     for (const o of objs){
       const ang = angBetween(o.d, f), va = o.kind==='qchest' ? qa : ang;
       if (o.tgt && !o.found && ang < bestA){ bestA = ang; best = o; }
       const p = project(o.d); o.p = p;
       if (!p.front){ o.vis = 0; continue; }
-      const vis = o.found ? 1 : Math.max(0, Math.min(1, (lv.v2 - va)/(lv.v2 - lv.v1)));
+      const vis = o.found ? 1 : clamp((lv.v2 - va)/(lv.v2 - lv.v1), 0, 1);
       o.vis = vis;
       if (vis <= 0) continue;
       const r = F*Math.tan(o.size*D2R)/2; o.r = r;
@@ -697,11 +938,9 @@ function frame(now){
       if (o.mimic) x += Math.sin(now/25)*r*.15*Math.max(0, 1-(now-o.openT)/500);
       switch (o.kind){
         case 'chest': drawChest(x, y, r, open); break;
-        case 'qchest': drawChest(x, y, r, o.mimic ? 0 : open, o.col); if (o.mimic) drawEmoji(x, y - r*.9 - open*r*.6, r*.6, '🕷️', 'rgba(0,0,0,A)'); break;
+        case 'qchest': drawChest(x, y, r, o.mimic ? 0 : open, o.col); if (o.mimic) drawEmoji(x, y - r*.9 - open*r*.6, r*.6, '🕷️'); break;
         case 'gem': drawGem(x, y - (o.found?open*r*.8:0), r, now/1000+o.ph); break;
         case 'crown': drawCrown(x, y - (o.found?open*r*.8:0), r); break;
-        case 'map': drawScroll(x, y - (o.found?open*r:0), r, now/1000+o.ph); break;
-        case 'owl': drawEmoji(x, y, r, '🦉', 'rgba(200,160,255,A)'); break;
         case 'campfire': drawCampfire(x, y, r); break;
       }
       cx.restore();
@@ -712,11 +951,31 @@ function frame(now){
         }
       }
     }
+    // buissons et animaux, du plus loin (haut de l'écran) au plus proche
+    const list = [];
+    for (const b of bushes){ b.p = project(b.d); if (b.p.front) list.push({y:b.p.y, b}); }
+    for (const a of animals){
+      a.p = project(a.d); a.r = F*Math.tan(5.5*D2R)/2;
+      const ang = angBetween(a.d, f);
+      if (a.tgt && a.state !== 'caught' && ang < bestA){ bestA = ang; best = a; }
+      if (a.p.front && a.state !== 'hide') list.push({y:a.p.y + (a.state==='caught'?1e5:0), a});
+    }
+    list.sort((u,v) => u.y - v.y);
+    for (const it of list){
+      if (it.b){
+        const b = it.b, rb = F*Math.tan(b.size*D2R)/2;
+        b.r = rb;
+        if (b.hider){   // l'animal caché montre parfois le bout de son nez
+          const a = b.hider, pk = Math.pow(Math.max(0, Math.sin(now/650 + a.ph)), 6);
+          if (pk > .02) drawCritter({sp:a.sp, state:'idle', look:0, flip:a.flip, ph:a.ph, phase:0}, b.p.x + rb*.15, b.p.y - rb*.05 - pk*rb*.55, a.r*.85, now);
+        }
+        drawBush(b, b.p.x, b.p.y, rb, now);
+      } else drawCritter(it.a, it.a.p.x, it.a.p.y, it.a.r, now);
+    }
   }
 
-  drawAnimals(now);
+  drawHeads(now);
 
-  // particules (pièces, étoiles, textes)
   for (let i=parts.length-1;i>=0;i--){
     const p = parts[i]; p.age += dt;
     if (p.age > p.life){ parts.splice(i,1); continue; }
@@ -729,6 +988,8 @@ function frame(now){
       cx.translate(p.x,p.y); cx.scale(Math.cos(p.spin+p.age*12),1);
       cx.fillStyle='#ffcf33'; cx.beginPath(); cx.arc(0,0,p.r,0,7); cx.fill();
       cx.strokeStyle='#b8860b'; cx.lineWidth=1.5; cx.stroke();
+    } else if (p.kind==='emo'){
+      cx.font = `${p.r}px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(p.e, p.x, p.y);
     } else {
       cx.font='800 28px system-ui,sans-serif'; cx.textAlign='center'; cx.fillStyle='#fff';
       cx.strokeStyle='#0008'; cx.lineWidth=5; cx.strokeText(p.txt,p.x,p.y); cx.fillText(p.txt,p.x,p.y);
@@ -736,7 +997,6 @@ function frame(now){
     cx.restore();
   }
 
-  // flèche d'indice
   if (best && showW && now < hintUntil && bestA > lv.v1){
     const l = qRot(qConj(q), best.d);
     let vx = l[0], vy = -l[1];
@@ -749,7 +1009,6 @@ function frame(now){
     cx.restore();
   }
 
-  // logique aventure + anneau de progression
   if (ready && playing && S.mode === 'quest'){
     questTick(now, dt);
     if ((Q.step === 1 && !Q.owl) || Q.step === 2){
@@ -759,14 +1018,13 @@ function frame(now){
         cx.strokeStyle = 'rgba(0,0,0,.35)'; cx.beginPath(); cx.arc(W/2,H/2,30,0,7); cx.stroke();
         cx.strokeStyle = Q.step === 2 ? '#ff8a2a' : '#7ee0ff';
         cx.beginPath(); cx.arc(W/2,H/2,30,-Math.PI/2,-Math.PI/2+Math.min(1,k)*Math.PI*2); cx.stroke();
-        cx.font = '26px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; cx.textAlign='center'; cx.textBaseline='middle';
+        cx.font = `26px ${EMOJI_FONT}`; cx.fillStyle = '#000'; cx.textAlign='center'; cx.textBaseline='middle';
         cx.fillText(Q.step === 2 ? (k < 1 ? '🧊' : '🗝️') : '🗝️', W/2, H/2 - 52);
         cx.restore();
       }
     }
   }
 
-  // détecteur
   if (ready && playing){
     let heat = 0, lbl = '—', name = t('signal');
     if (S.mode === 'quest' && Q.step === 1 && !Q.owl){
@@ -780,9 +1038,9 @@ function frame(now){
     } else if (best){
       heat = Math.max(0, 1 - bestA/150);
       lbl = bestA>110?t('h0'):bestA>65?t('h1'):bestA>38?t('h2'):bestA>18?t('h3'):t('h4');
-      if (actx && sound && now > nextTick && showW){
-        beep(500 + heat*700, .04, 'square', .035 + heat*.05);
-        nextTick = now + 120 + Math.pow(1-heat,1.6)*1300;
+      if (soundOK() && now > nextTick && showW){
+        beep(500 + heat*700, .035, 'square', .02 + heat*.035);
+        nextTick = now + 160 + Math.pow(1-heat,1.6)*1500;
       }
     }
     $('heatName').textContent = name;
@@ -796,13 +1054,15 @@ function frame(now){
 requestAnimationFrame(frame);
 
 const fmt = ms => { const s = Math.max(0,Math.floor(ms/1000)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+const freeDone = () => objs.every(o => o.found) && animals.every(a => a.role !== 'free' || a.state === 'caught');
 function updHud(){
   if (S.mode === 'quest'){
     $('foundLbl').textContent = t('step');
     $('found').textContent = Math.min(4, Q.step + 1) + '/4';
   } else {
     $('foundLbl').textContent = t('found');
-    $('found').textContent = objs.filter(o=>o.found).length + '/' + objs.length;
+    const na = L().na, ca = na - animals.filter(a => a.role === 'free' && a.state !== 'caught').length;
+    $('found').textContent = `💎${objs.filter(o=>o.found).length}/${objs.length} 🐾${ca}/${na}`;
   }
   $('score').textContent = score;
 }
@@ -816,7 +1076,7 @@ cv.addEventListener('pointermove', e => {
   if (!down) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
   down.moved += Math.abs(dx)+Math.abs(dy); down.x = e.clientX; down.y = e.clientY;
-  if (mode === 'drag'){ yaw += dx/F; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy/F)); }
+  if (mode === 'drag'){ yaw += dx/F; pitch = clamp(pitch + dy/F, -1.4, 1.4); }
 });
 cv.addEventListener('pointerup', e => { if (down && down.moved < 12) tap(e.clientX, e.clientY); down = null; });
 addEventListener('keydown', e => {
@@ -829,54 +1089,75 @@ addEventListener('keydown', e => {
 function tap(x,y){
   if (!playing || !ready) return;
   const now = performance.now();
-  // toucher une tête d'animal : change d'animal
   for (const o of FD.tracks){
-    if (now - o.seen < 300 && Math.hypot(o.x-x, o.y+o.w*.18-y) < o.w*1.05){
-      o.an = ANIMALS[FD.next++ % ANIMALS.length]; beep(900,.08,'triangle',.1); beep(1300,.1,'triangle',.1,.06); return;
-    }
+    if (now - o.seen < 600 && Math.hypot(o.x-x, o.y+o.w*.18-y) < o.w*1.05){ newHead(o); headSound(o); return; }
   }
   if (!worldShown()) return;
-  let hit = null, hd = 1e9;
+  // 1. un animal visible ?
+  let hitA = null, hd = 1e9;
+  for (const a of animals){
+    if (a.state === 'caught' || a.state === 'hide' || !a.p || !a.p.front) continue;
+    const d = Math.hypot(a.p.x-x, a.p.y-y);
+    if (d < a.r*1.5 + 24 && d < hd){ hitA = a; hd = d; }
+  }
+  if (hitA) return onCatch(hitA, now);
+  // 2. un trésor ?
+  let hit = null; hd = 1e9;
   for (const o of objs){
     if (o.found || o.kind === 'campfire' || !o.p || !o.p.front || o.vis < .35) continue;
     const d = Math.hypot(o.p.x-x, o.p.y-y);
     if (d < o.r*1.4 + 20 && d < hd){ hit = o; hd = d; }
   }
-  if (!hit) return;
-  collect(hit, now);
+  if (hit) return collect(hit, now);
+  // 3. un buisson ? s'il y a quelqu'un dedans, il sort en courant
+  for (const b of bushes){
+    if (!b.p || !b.p.front || Math.hypot(b.p.x-x, b.p.y-y) > b.r*1.2 + 10) continue;
+    b.shakeT = now;
+    if (b.hider) startle(b.hider, true);
+    else if (soundOK()) rustle(bus((x/W-.5)*1.4, .9), now0());
+    return;
+  }
 }
+function onCatch(a, now){
+  catchAnimal(a, now);
+  if (a.role === 'thief'){
+    if (S.mode === 'quest' && Q.step === 0){ Q.mapDir = a.d; pop(); stepDone(t('mapGot'), a.p.x, a.p.y - a.r*2); }
+  } else if (a.role === 'owl'){
+    if (S.mode === 'quest' && Q.step === 1) stepDone(t('owlFind'), a.p.x, a.p.y - a.r*2);
+  } else {
+    const pts = a.role === 'bonus' ? 5 : 15;
+    score += pts; floatText(a.p.x, a.p.y - a.r*2, `${a.sp.e} +${pts}`); updHud();
+    if (S.mode === 'free' && freeDone()) endGame(now);
+  }
+}
+function endGame(now){ endT = now; playing = false; setTimeout(finish, 1500); }
 function collect(o, now){
   if (S.mode === 'free'){
     o.found = true; o.openT = now; score += o.pts;
     const big = o.kind !== 'chest';
     burst(o.p.x, o.p.y, big); floatText(o.p.x, o.p.y - o.r*1.4, '+'+o.pts+' '+t(o.kind)); chime(big);
+    if (o.kind === 'chest') creak();
+    jingle();
     if (navigator.vibrate) navigator.vibrate(big?[40,40,80]:60);
     updHud();
-    if (objs.every(x=>x.found)) { endT = now; playing = false; setTimeout(finish, 1500); }
+    if (freeDone()) endGame(now);
     return;
   }
-  if (Q.pending) return;
-  if (o.kind === 'qchest'){
-    o.found = true; o.openT = now;
-    if (!o.good){
-      o.mimic = true; o.tgt = false; score = Math.max(0, score - 10);
-      say(t('mimic')); buzz(); if (navigator.vibrate) navigator.vibrate(200); updHud();
-      return;
-    }
-    o.tgt = false; score += STEP_PTS[3]; burst(o.p.x, o.p.y, true); burst(o.p.x, o.p.y, true);
-    floatText(o.p.x, o.p.y - o.r*1.4, '👑 +' + STEP_PTS[3]); chime(true);
-    if (navigator.vibrate) navigator.vibrate([60,40,60,40,120]);
-    objs.push(mkObj(o.d, 'crown', {found:true, openT:now, tgt:false}));
-    updHud(); endT = now; playing = false; setTimeout(finish, 1800);
-    return;
-  }
+  if (Q.pending || o.kind !== 'qchest') return;
   o.found = true; o.openT = now;
-  burst(o.p.x, o.p.y, false);
-  if (o.kind === 'map') stepDone(t('mapGot'), o.p.x, o.p.y - o.r*1.4);
-  else if (o.kind === 'owl') stepDone(t('owlFind'), o.p.x, o.p.y - o.r*1.4);
+  if (!o.good){
+    o.mimic = true; o.tgt = false; score = Math.max(0, score - 10);
+    say(t('mimic')); scary(); if (navigator.vibrate) navigator.vibrate(200); updHud();
+    return;
+  }
+  o.tgt = false; score += STEP_PTS[3]; burst(o.p.x, o.p.y, true); burst(o.p.x, o.p.y, true);
+  floatText(o.p.x, o.p.y - o.r*1.4, '👑 +' + STEP_PTS[3]); creak(); jingle(); chime(true);
+  if (navigator.vibrate) navigator.vibrate([60,40,60,40,120]);
+  objs.push(mkObj(o.d, 'crown', {found:true, openT:now, tgt:false}));
+  updHud(); endGame(now);
 }
 
-// ================= Boutons du jeu =================
+// ================= Boutons =================
 $('bHint').onclick = () => {
   const now = performance.now();
   if (!playing || now < hintReady) return;
@@ -886,7 +1167,8 @@ $('bHint').onclick = () => {
   if (S.mode === 'quest' && Q.step === 2 && !Q.camp) return say(t('tipFire') + '  (−5)', 3000);
   hintUntil = now + 3500; say(t('hintCost'), 1200);
 };
-$('bSound').onclick = () => { sound = !sound; $('bSound').textContent = sound ? '🔊' : '🔇'; };
+$('bSound').onclick = () => setSfx(!AU.sfxOn);
+$('bMusic').onclick = () => setMusic(!AU.musicOn);
 $('bFlip').onclick = async () => {
   if (!S.camOk) return;
   const prev = S.facing;
@@ -913,7 +1195,7 @@ $('bShot').onclick = () => {
   g.fillText(`🗺️ ${t('title')} · ${score} ${t('score').toLowerCase()}`, 14*DPR, c.height - 18*DPR);
   const url = c.toDataURL('image/png');
   $('shotImg').src = url; $('shotDl').href = url; $('sShot').hidden = false;
-  beep(1200,.05,'square',.08); beep(800,.08,'square',.06,.05);
+  if (soundOK()){ nz(bus(0,1), now0(), .08, 'highpass', 4000, .7, .4); beep(1200,.05,'square',.06,.06); }
 };
 $('shotClose').onclick = () => $('sShot').hidden = true;
 
@@ -950,15 +1232,18 @@ async function startOrientation(){
   if (oriListening) return;
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')
-      await DeviceOrientationEvent.requestPermission(); // refus => aucun événement, on reste en mode glisser
+      await DeviceOrientationEvent.requestPermission();
   } catch(e){}
   addEventListener('deviceorientation', onOri);
   oriListening = true;
 }
 
 $('bStart').onclick = async () => {
-  try { actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); } catch(e){}
-  const oriP = startOrientation();          // iOS : à demander tout de suite dans le geste
+  try {
+    if (!AU.ctx) audioInit(new (window.AudioContext||window.webkitAudioContext)());
+    AU.ctx.resume();
+  } catch(e){ console.warn('audio', e); AU.ctx = null; }
+  const oriP = startOrientation();
   const camOk = await startCamera();
   await oriP;
   if (S.fxAnimal && camOk) loadFaces();
@@ -967,7 +1252,8 @@ $('bStart').onclick = async () => {
 };
 
 function newGame(camOk){
-  score = 0; parts = []; objs = []; flames = []; ready = false; playing = true;
+  score = 0; parts = []; objs = []; flames = []; animals = []; bushes = []; caughtList = [];
+  ready = false; playing = true;
   hintUntil = 0; hintReady = performance.now() + 8000;
   Object.assign(Q, {step:0, prog:0, pending:false, owl:false, camp:false});
   updHud(); $('heatFill').style.width = '0%';
@@ -991,18 +1277,20 @@ function finish(){
   try { best = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e){}
   if (!best || score > best.score || (score === best.score && ms < best.ms)){ best = {score, ms}; rec = true; try{localStorage.setItem(key, JSON.stringify(best));}catch(e){} }
   $('eTitle').textContent = t(S.mode === 'quest' ? 'winQuest' : 'winFree');
+  $('zoo').textContent = caughtList.join(' ');
   $('eScore').textContent = score; $('eTime').textContent = fmt(ms);
   $('eBest').textContent = best.score;
   $('eRec').textContent = rec ? t('newRec') : '';
   $('quest').hidden = true;
   $('sEnd').hidden = false;
-  chime(true);
+  if (soundOK()) fanfare();
 }
 $('bAgain').onclick = () => { $('sEnd').hidden = true; newGame(S.camOk); };
-$('bMenu').onclick = () => { $('sEnd').hidden = true; playing = false; ready = false; objs = []; $('quest').hidden = true; $('sStart').hidden = false; };
+$('bMenu').onclick = () => { $('sEnd').hidden = true; playing = false; ready = false; objs = []; animals = []; bushes = []; $('quest').hidden = true; $('sStart').hidden = false; };
 
 applyLang();
-if (/[?&]debug\b/.test(location.search)) window.__ar = { get objs(){return objs;}, Q, FD, FA, S, tap, setStep, fwd:forward, get mode(){return mode;}, get score(){return score;}, get flames(){return flames.length;}, makeRiddle };
+if (/[?&]debug\b/.test(location.search)) window.__ar = { get objs(){return objs;}, get animals(){return animals;}, get bushes(){return bushes;}, Q, FD, FA, S, AU, SND, tap, setStep, fwd:forward,
+  get mode(){return mode;}, get score(){return score;}, get flames(){return flames.length;}, makeRiddle, audioInit, rustle, crackle, fanfare, jingle, creak, scary, startle };
 })();
 </script>
 </body>
