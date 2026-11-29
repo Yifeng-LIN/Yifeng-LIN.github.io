@@ -1,0 +1,40 @@
+{
+  "project": "Sample 3-storey house (from photo)",
+  "code": "EC2",
+  "concrete": "C30/37",
+  "steel": "B500B",
+  "grid": {
+    "x": [0, 4.5, 9.0, 13.0],
+    "y": [0, 5.0, 9.0],
+    "levels": [0, 3.3, 6.3, 9.3]
+  },
+  "sections": {
+    "column": {"b": 0.40, "h": 0.40},
+    "beam_x": {"b": 0.30, "h": 0.50},
+    "beam_y": {"b": 0.30, "h": 0.55}
+  },
+  "member_overrides": {},
+  "omit": [],
+  "slab": {"thickness": 0.18, "omit_panels": []},
+  "loads": {
+    "finishes_kPa": 1.5,
+    "roof_finishes_kPa": 2.5,
+    "live_kPa": 2.0,
+    "roof_live_kPa": 1.0,
+    "facade_line_kN_m": 8.0
+  },
+  "lateral": {
+    "type": "seismic",
+    "directions": ["x", "y"],
+    "ag_g": 0.15,
+    "S": 1.2,
+    "q": 3.9
+  },
+  "options": {"gravity": true, "cracked": true},
+  "assumptions": [
+    "Scale from door height 2.10 m and storey height ~3.3 m (ground) / 3.0 m (upper)",
+    "4 column lines along the long facade, 3 along the gable; bay widths read from window rhythm",
+    "Flat roof with parapet, two-way RC slabs on all panels",
+    "Brick infill treated as line load 8 kN/m on perimeter beams (no stiffness)"
+  ]
+}
