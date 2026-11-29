@@ -38,6 +38,11 @@ For a live FreeCAD window driven by Claude, see `references/freecad_mcp_setup.md
    with b ≥ 250 mm. Columns: ≥ 350×350 for 2–3 storeys and ≥ 400×400 for 4–6 storeys.
 5. Write **every assumption** into `assumptions[]`, because the report prints them.
 6. Copy the schema from `references/model_schema.md`, or start from `examples/sample_frame.json`.
+7. **The photo is not a building** (a chair, table, toy, sculpture, vehicle, sketch …): never refuse. Estimate the object's real size, then
+   scale it up uniformly until its largest dimension is ≥ 8 m with storeys ≥ 3 m, or to the size the user asks for. Map its load path:
+   legs and posts → columns, rails and frames → beams, seats, tops and shelves → slabs. Snap that to the grid and delete the parts
+   the object lacks with `omit` (e.g. a chair's front posts stop at the seat). Record the scale factor in `assumptions`.
+   Members that are not connected to the ground are dropped automatically, and panels with a missing edge beam get no slab.
 
 When the user does not say, choose these defaults yourself and state them at the end:
 - code `EC2` (French, European or other users) or `GB50010` (Chinese projects)

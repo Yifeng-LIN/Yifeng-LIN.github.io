@@ -1,6 +1,6 @@
 <header class="top">
   <h1>照片建框架 RC</h1>
-  <p>拍一张建筑照片，Claude 识别轴网和层高，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
+  <p>拍任何东西：建筑按实际尺寸，椅子、桌子、玩具等按比例放大到几米以上。Claude 提取骨架生成框架，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
 </header>
 
 <main class="app">
@@ -16,14 +16,18 @@
         </div>
         <div class="thumbs" id="thumbs"></div>
         <div class="field">
+          <label for="target">放大到 <span class="unit">最大尺寸 m，留空自动（非建筑物默认 ≥ 8 m）</span></label>
+          <input id="target" type="number" min="3" max="80" step="1" placeholder="自动" inputmode="decimal">
+        </div>
+        <div class="field">
           <label for="notes">补充说明（可选）</label>
-          <textarea id="notes" rows="2" placeholder="例：3 层住宅，层高 3 m，进深约 9 m，按 GB 规范，7 度设防"></textarea>
+          <textarea id="notes" rows="2" placeholder="例：这是一把椅子，按 GB 规范；或：3 层住宅，层高 3 m，7 度设防"></textarea>
         </div>
         <div class="btns">
           <button class="primary" id="btnAI" type="button" disabled>识别并建模</button>
           <button id="btnStop" type="button" hidden>停止</button>
         </div>
-        <div class="status" id="aiStatus">可拍正面 + 侧面两张，识别更准。照片中的门、窗、楼层用于估算尺寸。</div>
+        <div class="status" id="aiStatus">建筑、家具、玩具、雕塑……任何物体都可以：Claude 提取它的骨架（竖向→柱，水平→梁，台面→楼板），等比放大成几米以上的钢筋混凝土框架。</div>
       </div>
       <ul class="assume" id="assume"></ul>
     </section>
@@ -35,6 +39,7 @@
         <div class="field full"><label for="spx">x 向跨度 <span class="unit">m，逗号分隔</span></label><input id="spx" type="text" inputmode="decimal"></div>
         <div class="field full"><label for="spy">y 向跨度 <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
         <div class="field full"><label for="sth">各层层高（自下而上） <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="omit">删除的构件 <span class="unit">柱 C列_行_层，梁 BX/BY列_行_层，逗号分隔</span></label><input id="omit" type="text" placeholder="无"></div>
       </div>
       <div class="grid3" style="margin-top:8px">
         <div class="field"><label for="colb">柱 b×h <span class="unit">mm</span></label><input id="colb" type="text" inputmode="numeric"></div>

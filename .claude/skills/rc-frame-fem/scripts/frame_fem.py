@@ -90,11 +90,33 @@ def build_frame(cfg: dict) -> Frame:
             for iy in range(len(ys) - 1):
                 add(Member(f"BY{ix}_{iy}_{iz}", "beam_y", (x, ys[iy], zs[iz]), (x, ys[iy + 1], zs[iz]),
                            by_b, by_h, iz, f"X={x:g}"))
-    # drop nodes no longer connected (after omissions)
+    # keep only members connected to the ground (rigid joints); floating pieces are dropped
+    adj = {}
+    for m in fr.members.values():
+        adj.setdefault(m.i, []).append(m.j); adj.setdefault(m.j, []).append(m.i)
+    seen = {p for p in adj if abs(p[2] - zs[0]) < 1e-9}
+    stack = list(seen)
+    while stack:
+        for q in adj[stack.pop()]:
+            if q not in seen:
+                seen.add(q); stack.append(q)
+    fr.dropped = [n for n, m in fr.members.items() if m.i not in seen]
+    for n in fr.dropped:
+        del fr.members[n]
     used = set()
     for m in fr.members.values():
         used.add(m.i); used.add(m.j)
     fr.nodes = {k: v for k, v in fr.nodes.items() if v in used}
+    # slab panels whose edge beams are missing carry no slab
+    sl = cfg.setdefault("slab", {})
+    panels = {tuple(p) for p in sl.get("omit_panels", [])}
+    for iz in range(1, len(zs)):
+        for iy in range(len(ys) - 1):
+            for ix in range(len(xs) - 1):
+                edges = (f"BX{ix}_{iy}_{iz}", f"BX{ix}_{iy + 1}_{iz}", f"BY{ix}_{iy}_{iz}", f"BY{ix + 1}_{iy}_{iz}")
+                if any(e not in fr.members for e in edges):
+                    panels.add((ix, iy, iz))
+    sl["omit_panels"] = sorted(list(p) for p in panels)
     return fr
 
 

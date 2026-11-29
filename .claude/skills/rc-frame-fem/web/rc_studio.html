@@ -116,7 +116,7 @@ code { font-family: var(--f-mono); font-size: 12px; background: var(--soft); pad
 </style>
 <header class="top">
   <h1>照片建框架 RC</h1>
-  <p>拍一张建筑照片，Claude 识别轴网和层高，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
+  <p>拍任何东西：建筑按实际尺寸，椅子、桌子、玩具等按比例放大到几米以上。Claude 提取骨架生成框架，浏览器内完成三维有限元计算（重力 / 地震 / 风可选）、梁柱配筋，并导出 FreeCAD 钢筋混凝土模型。</p>
 </header>
 
 <main class="app">
@@ -132,14 +132,18 @@ code { font-family: var(--f-mono); font-size: 12px; background: var(--soft); pad
         </div>
         <div class="thumbs" id="thumbs"></div>
         <div class="field">
+          <label for="target">放大到 <span class="unit">最大尺寸 m，留空自动（非建筑物默认 ≥ 8 m）</span></label>
+          <input id="target" type="number" min="3" max="80" step="1" placeholder="自动" inputmode="decimal">
+        </div>
+        <div class="field">
           <label for="notes">补充说明（可选）</label>
-          <textarea id="notes" rows="2" placeholder="例：3 层住宅，层高 3 m，进深约 9 m，按 GB 规范，7 度设防"></textarea>
+          <textarea id="notes" rows="2" placeholder="例：这是一把椅子，按 GB 规范；或：3 层住宅，层高 3 m，7 度设防"></textarea>
         </div>
         <div class="btns">
           <button class="primary" id="btnAI" type="button" disabled>识别并建模</button>
           <button id="btnStop" type="button" hidden>停止</button>
         </div>
-        <div class="status" id="aiStatus">可拍正面 + 侧面两张，识别更准。照片中的门、窗、楼层用于估算尺寸。</div>
+        <div class="status" id="aiStatus">建筑、家具、玩具、雕塑……任何物体都可以：Claude 提取它的骨架（竖向→柱，水平→梁，台面→楼板），等比放大成几米以上的钢筋混凝土框架。</div>
       </div>
       <ul class="assume" id="assume"></ul>
     </section>
@@ -151,6 +155,7 @@ code { font-family: var(--f-mono); font-size: 12px; background: var(--soft); pad
         <div class="field full"><label for="spx">x 向跨度 <span class="unit">m，逗号分隔</span></label><input id="spx" type="text" inputmode="decimal"></div>
         <div class="field full"><label for="spy">y 向跨度 <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
         <div class="field full"><label for="sth">各层层高（自下而上） <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+        <div class="field full"><label for="omit">删除的构件 <span class="unit">柱 C列_行_层，梁 BX/BY列_行_层，逗号分隔</span></label><input id="omit" type="text" placeholder="无"></div>
       </div>
       <div class="grid3" style="margin-top:8px">
         <div class="field"><label for="colb">柱 b×h <span class="unit">mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
@@ -320,9 +325,23 @@ const RC = (() => {
       ys.forEach((y, iy) => { for (let ix = 0; ix < xs.length - 1; ix++) add({ name: `BX${ix}_${iy}_${iz}`, kind: "beam_x", i: [xs[ix], y, zs[iz]], j: [xs[ix + 1], y, zs[iz]], b: +bx.b, h: +bx.h, level: iz, ni: [ix, iy, iz], nj: [ix + 1, iy, iz], line: `Y=${y}` }); });
       xs.forEach((x, ix) => { for (let iy = 0; iy < ys.length - 1; iy++) add({ name: `BY${ix}_${iy}_${iz}`, kind: "beam_y", i: [x, ys[iy], zs[iz]], j: [x, ys[iy + 1], zs[iz]], b: +by.b, h: +by.h, level: iz, ni: [ix, iy, iz], nj: [ix, iy + 1, iz], line: `X=${x}` }); });
     }
+    // keep only members connected to the ground (rigid joints): drop floating pieces left by omissions
+    const adj = new Map(), link = (a, b, n) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, n]); };
+    for (const m of Object.values(members)) { const a = m.ni.join("_"), b = m.nj.join("_"); link(a, b, m.name); link(b, a, m.name); }
+    const seen = new Set([...adj.keys()].filter(k => k.endsWith("_0"))), stack = [...seen];
+    while (stack.length) { const k = stack.pop(); for (const [b] of adj.get(k) || []) if (!seen.has(b)) { seen.add(b); stack.push(b); } }
+    const dropped = [];
+    for (const m of Object.values(members)) if (!seen.has(m.ni.join("_"))) { dropped.push(m.name); delete members[m.name]; }
     const nodes = {};
     for (const m of Object.values(members)) for (const [k, p] of [[m.ni, m.i], [m.nj, m.j]]) nodes[k.join("_")] = { key: k.join("_"), idx: k, p };
-    return { cfg, xs, ys, zs, members, nodes };
+    if (!Object.values(members).some(m => m.kind === "column" && m.level === 1)) throw new Error("没有落地的柱，无法建模。");
+    // slab panels: user-omitted, or any edge beam missing
+    const omitPanels = new Set(((cfg.slab || {}).omit_panels || []).map(p => p.join("_")));
+    for (let iz = 1; iz < zs.length; iz++) for (let iy = 0; iy < ys.length - 1; iy++) for (let ix = 0; ix < xs.length - 1; ix++) {
+      const edges = [`BX${ix}_${iy}_${iz}`, `BX${ix}_${iy + 1}_${iz}`, `BY${ix}_${iy}_${iz}`, `BY${ix + 1}_${iy}_${iz}`];
+      if (edges.some(e => !members[e])) omitPanels.add(`${ix}_${iy}_${iz}`);
+    }
+    return { cfg, xs, ys, zs, members, nodes, dropped, omitPanels };
   }
 
   // ---------------------------------------------------------------- FE
@@ -424,7 +443,7 @@ const RC = (() => {
     const cracked = (cfg.options || {}).cracked !== false;
     const xs = fr.xs, ys = fr.ys, zs = fr.zs, top = zs.length - 1;
     const loads = cfg.loads || {}, slab = cfg.slab || {}, t = +slab.thickness || 0.15;
-    const omitPanels = new Set((slab.omit_panels || []).map(p => p.join("_")));
+    const omitPanels = fr.omitPanels;
     const gk = iz => t * GAMMA + (+(iz === top ? loads.roof_finishes_kPa : loads.finishes_kPa) || (iz === top ? 2.0 : 1.5));
     const qk = iz => { const v = iz === top ? loads.roof_live_kPa : loads.live_kPa; return v == null || v === "" ? (iz === top ? 1.0 : 2.0) : +v; };
 
@@ -492,7 +511,8 @@ const RC = (() => {
     const allCases = caseNames.concat(latCases);
     for (const c of allCases) nodal[c] = new Float64Array(ndof);
     for (const c of latCases) for (const iz in latForces[c]) {
-      const ns = levelNodes[iz], f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
+      const ns = levelNodes[iz]; if (!ns.length) continue;
+      const f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
       for (const nd of ns) nodal[c][nd.dof[k]] += f;
     }
 
@@ -585,6 +605,7 @@ const RC = (() => {
       const rows = []; let prev = [0, 0];
       for (let iz = 1; iz < zs.length; iz++) {
         const ns = levelNodes[iz]; let ux = 0, uy = 0;
+        if (!ns.length) continue;
         for (const nd of ns) for (const c in fac) { ux += fac[c] * D[c][nd.dof[0]]; uy += fac[c] * D[c][nd.dof[1]]; }
         ux /= ns.length; uy /= ns.length;
         const h = zs[iz] - zs[iz - 1];
@@ -783,7 +804,7 @@ const RC = (() => {
     for (const [n, d] of Object.entries(design)) {
       const o = Object.assign({}, d); delete o.name; members[n] = o;
     }
-    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: (cfg.slab || {}).omit_panels || [], members };
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), members };
   }
 
   return { run, buildFrame, analyze, designAll, designPayload, materials, area };
@@ -800,7 +821,7 @@ const SAMPLE = {
   project: "示例：三层框架住宅", code: "EC2", concrete: "C30/37", steel: "B500B",
   spans: { x: [4.5, 4.5, 4.0], y: [5.0, 4.0], h: [3.3, 3.0, 3.0] },
   sections: { column: { b: 0.4, h: 0.4 }, beam_x: { b: 0.3, h: 0.5 }, beam_y: { b: 0.3, h: 0.55 } },
-  slab: { thickness: 0.18 },
+  slab: { thickness: 0.18 }, omit: [], omit_panels: [],
   loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: 2.0, roof_live_kPa: 1.0, facade_line_kN_m: 8 },
   lateral: { type: "seismic", ag_g: 0.15, q: 3.9, alpha_max: 0.08, q_kPa: 0.8, Cf: 1.3 },
   assumptions: ["示例数据：拍照或选图后点击“识别并建模”替换为你的建筑"]
@@ -828,6 +849,7 @@ function writeForm(b) {
   $("spx").value = b.spans.x.join(", "); $("spy").value = b.spans.y.join(", "); $("sth").value = b.spans.h.join(", ");
   $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
   $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
+  $("omit").value = (b.omit || []).join(", ");
   $("code").value = b.code; fillMatSelects(b.code, b.concrete, b.steel);
   const L = b.loads; $("fin").value = L.finishes_kPa; $("live").value = L.live_kPa; $("rfin").value = L.roof_finishes_kPa; $("rlive").value = L.roof_live_kPa; $("fac").value = L.facade_line_kN_m;
   const la = b.lateral; document.querySelector(`input[name=lat][value=${la.type || "seismic"}]`).checked = true;
@@ -851,7 +873,8 @@ function readForm() {
     project: $("proj").value.trim() || "RC frame", code, concrete: $("conc").value, steel: $("steel").value,
     grid: { x: cum(sx), y: cum(sy), levels: cum(sh) },
     sections: { column: bxh($("colb").value, { b: .4, h: .4 }), beam_x: bxh($("bxs").value, { b: .3, h: .5 }), beam_y: bxh($("bys").value, { b: .3, h: .5 }) },
-    slab: { thickness: (+$("slab").value || 150) / 1000 },
+    omit: $("omit").value.split(/[,，\s]+/).map(v => v.trim().toUpperCase()).filter(v => /^(C|BX|BY)\d+_\d+_\d+$/.test(v)),
+    slab: { thickness: (+$("slab").value || 150) / 1000, omit_panels: state.base.omit_panels || [] },
     loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
     lateral: { type: latType, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
     options: { cracked: true, gravity: $("grav").checked },
@@ -875,7 +898,7 @@ function runNow() {
     const grown = Object.keys(work.member_overrides || {}).length;
     state.result = out; state.cfgUsed = work; state.opts = opts;
     if (!state.selected || !out.design[state.selected]) state.selected = pickDefault(out.design);
-    st.textContent = `已计算 ${Object.keys(out.design).length} 个构件，用时 ${Math.round(performance.now() - t0)} ms` + (grown ? `；自动加大了 ${grown} 个构件截面` : "") + (fails ? `；仍有 ${fails} 个不满足` : "");
+    st.textContent = `已计算 ${Object.keys(out.design).length} 个构件，用时 ${Math.round(performance.now() - t0)} ms` + (out.fr.dropped.length ? `；${out.fr.dropped.length} 个悬空构件未落地已忽略` : "") + (grown ? `；自动加大了 ${grown} 个构件截面` : "") + (fails ? `；仍有 ${fails} 个不满足` : "");
     renderAll();
   } catch (e) { st.textContent = e.message || String(e); st.classList.add("err"); }
 }
@@ -988,6 +1011,7 @@ function buildScene() {
   V.slabs = new THREE.Group();
   const t = (state.cfgUsed.slab || {}).thickness || 0.15, slabMat = new THREE.MeshStandardMaterial({ color: colorOf("--slab"), transparent: true, opacity: 0.18, depthWrite: false });
   for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
+    if (fr.omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
     const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy];
     const m = new THREE.Mesh(new THREE.BoxGeometry(lx, t, ly), slabMat);
     m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - t / 2])); V.slabs.add(m);
@@ -1283,24 +1307,40 @@ function addFiles(files) {
   renderThumbs();
   if (photos.length && SAMPLE_FN) $("aiStatus").textContent = `已选 ${photos.length} 张照片。点击“识别并建模”。`;
 }
-const PROMPT = (notes) => `你是结构工程师。附图是一栋建筑的照片（可能多张：正面、侧面、平面草图）。请把它转换为规则正交轴网的钢筋混凝土框架模型（即使原建筑是砖混、钢结构或木结构，也按 RC 框架建模）。
+const PROMPT = (notes, target) => `你是结构工程师。附图可能是建筑，也可能是任何物体（家具、器物、玩具、雕塑、车辆、植物、手绘草图……）。无论是什么，都必须把它转换成一个规则正交轴网的钢筋混凝土框架模型，绝不拒绝、绝不回复“不是建筑”。
 
-步骤：
-1. 数楼层数，识别柱网/开间节奏（窗、门、壁柱、立面分隔），按开间推断 x 向（正立面方向）跨度。
-2. 用已知尺寸定比例：门高约 2.1 m、门宽 0.9–1.0 m、窗台 0.9 m、普通层高 2.8–3.3 m、底层商铺 3.6–4.5 m、标准砖 240×53 mm（加灰缝 ~60 mm 一皮）、汽车长约 4.5 m。
-3. 进深（y 向）照片若看不到，按建筑类型合理估计（住宅 9–12 m，常分 2 跨）。
-4. 跨度取 0.1 m 整数，每跨 2.5–9 m；x、y 各不超过 10 跨，层数不超过 15。
-5. 截面：主梁 h≈L/12，b≈h/2 且 ≥250 mm；柱 2–3 层 ≥350×350，4–6 层 ≥400×400，更高再加大；取 50 mm 整数。
-6. 判断用途给活载（住宅 2.0，办公 2.5–3.0，商铺 3.5–5.0 kPa），平屋面上人 2.0 / 不上人 0.5–1.0。外墙填充墙线荷载 kN/m（砖墙约 7–10，轻质墙约 3–5，玻璃幕墙约 1–2）。
+如果是建筑：
+- 数楼层，按窗、门、壁柱、立面分隔的开间节奏定 x 向（正立面方向）跨度。
+- 用已知尺寸定比例：门高约 2.1 m，窗台 0.9 m，普通层高 2.8–3.3 m，底层商铺 3.6–4.5 m，标准砖一皮约 60 mm，汽车长约 4.5 m。
+- 看不到进深时按建筑类型估计，住宅一般 9–12 m。
 
-${notes ? "用户补充说明（优先采用）：" + notes + "\n\n" : ""}只回复一个 JSON 对象，不要其他文字，格式：
-{"project":"简短中文名称","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 或 GB50010（照片若明显在中国或用户要求则 GB50010，否则 EC2）","confidence":"low|medium|high","assumptions":["每条一句中文，写明比例参照、估计的尺寸和理由"]}
-若图中不是建筑，回复 {"error":"原因"}。`;
+如果不是建筑：
+- 先估计物体真实尺寸，再等比放大成结构。${target ? `放大后物体最大尺寸约 ${target} m。` : "放大后最大尺寸不少于 8 m，且每层层高不小于 3 m。"}
+- 提取它的承重骨架：
+  - 腿、立杆、支柱、墙肢 → 柱。
+  - 横档、边框、横梁、桌面边缘 → 梁。
+  - 座面、台面、隔板、平台 → 楼板（层）。
+- 把骨架对齐到正交轴网：
+  - 列 ix（x 向）、行 iy（y 向）、层 iz。iz=0 为地面，柱 C{ix}_{iy}_{iz} 位于第 iz 层下方。
+  - 原物缺的部分用删除列表表示。例：椅子靠背只在后排，就删去前排第 2 层的柱和梁，以及第 2 层的楼板。
+- 斜杆、曲线按最接近的竖直或水平构件近似，并写进假设。
+- 必须保证每个保留构件都能通过其他构件连到地面柱。
+
+通用规则：
+- 跨度取 0.1 m 整数，每跨 1.5–15 m；x、y 方向各不超过 10 跨，最多 15 层，层高 2.4–8 m。
+- 截面：梁 h≈L/12，b≈h/2 且 ≥250 mm；柱随层数和跨度加大，2–3 层 ≥350×350，4–6 层 ≥400×400；截面尺寸取 50 mm 的整数倍。
+- 活载：住宅 2.0，办公 2.5–3.0，商铺或物体放大后的平台 3.5–5.0 kPa；屋面 0.5–2.0。外围护线荷载（kN/m）：砖墙约 7–10，轻质墙约 3–5，无围护取 0–1。
+
+${notes ? "用户补充说明（优先采用）：" + notes + "\n\n" : ""}只回复一个 JSON 对象，不要其他文字。格式如下：
+{"object":"识别出的东西","is_building":true,"real_size_m":"原物估计尺寸，如 0.5×0.5×0.9","scale_factor":1,"project":"简短中文名称","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"omit_columns":[[0,0,2]],"omit_beams_x":[[0,0,2]],"omit_beams_y":[[0,0,2]],"omit_panels":[[0,0,2]],"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 或 GB50010（照片明显在中国或用户要求时用 GB50010，否则 EC2）","confidence":"low|medium|high","assumptions":["每条一句中文：比例参照、放大倍数、骨架如何对应柱梁板、删除了哪些构件及原因"]}
+不需要删除时，删除列表给 []。`;
 function applyAI(o) {
   if (!o || typeof o !== "object") throw new Error("Claude 没有返回模型数据。");
-  if (o.error) throw new Error("无法建模：" + String(o.error).slice(0, 200));
+  if (o.error && !o.x_spans) throw new Error("没有得到模型：" + String(o.error).slice(0, 200) + "。可在补充说明里写“按物体骨架放大建模”后重试。");
   const nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v)).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
-  const xs = nums(o.x_spans, 1.5, 12, 10), ys = nums(o.y_spans, 1.5, 12, 10), hs = nums(o.storey_heights, 2.4, 6, 15);
+  const xs = nums(o.x_spans, 1.5, 15, 10), ys = nums(o.y_spans, 1.5, 15, 10), hs = nums(o.storey_heights, 2.4, 8, 15);
+  const idx3 = (a) => Array.isArray(a) ? a.filter(t => Array.isArray(t) && t.length === 3 && t.every(v => Number.isInteger(+v) && +v >= 0)).map(t => t.map(Number)).slice(0, 400) : [];
+  const omit = [...idx3(o.omit_columns).filter(t => t[2] >= 1).map(t => `C${t[0]}_${t[1]}_${t[2]}`), ...idx3(o.omit_beams_x).map(t => `BX${t[0]}_${t[1]}_${t[2]}`), ...idx3(o.omit_beams_y).map(t => `BY${t[0]}_${t[1]}_${t[2]}`)];
   if (!xs.length || !ys.length || !hs.length) throw new Error("返回的跨度或层高为空，请换一张更清晰的照片或补充说明后重试。");
   const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.min(Math.max(+s.b, 200), 1200) / 1000, h: Math.min(Math.max(+s.h, 200), 1500) / 1000 } : def;
   const code = o.code === "GB50010" ? "GB50010" : "EC2";
@@ -1310,21 +1350,26 @@ function applyAI(o) {
     project: String(o.project || "照片建模").slice(0, 60), code, concrete: code === "EC2" ? "C30/37" : "C30", steel: code === "EC2" ? "B500B" : "HRB400",
     spans: { x: xs, y: ys, h: hs },
     sections: { column: sec(o.column, b.sections.column), beam_x: sec(o.beam_x, b.sections.beam_x), beam_y: sec(o.beam_y, b.sections.beam_y) },
-    slab: { thickness: num(o.slab_mm, 150, 100, 300) / 1000 },
+    slab: { thickness: num(o.slab_mm, 150, 100, 400) / 1000 }, omit, omit_panels: idx3(o.omit_panels),
     loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: num(o.live_kPa, 2, 0, 10), roof_live_kPa: num(o.roof_live_kPa, 1, 0, 5), facade_line_kN_m: num(o.facade_kN_m, 8, 0, 25) },
     lateral: Object.assign({}, b.lateral),
-    assumptions: (Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12).concat([`识别置信度：${({ low: "低", medium: "中", high: "高" })[o.confidence] || "未给出"}`])
+    assumptions: (o.object ? [`识别对象：${String(o.object).slice(0, 60)}${o.is_building === false ? `（非建筑，原尺寸约 ${String(o.real_size_m || "?").slice(0, 40)}，放大 ${isFinite(+o.scale_factor) ? Math.round(+o.scale_factor) : "?"} 倍）` : ""}`] : []).concat((Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12)).concat([`识别置信度：${({ low: "低", medium: "中", high: "高" })[o.confidence] || "未给出"}`])
   };
   state.isExample = false; state.fitted = false; state.selected = null;
   writeForm(state.base); runNow();
+  if ($("runStatus").classList.contains("err") && (state.base.omit.length || state.base.omit_panels.length)) {
+    state.base.omit = []; state.base.omit_panels = [];
+    state.base.assumptions.push("按识别结果删除构件后无法形成稳定结构，已恢复为完整轴网");
+    writeForm(state.base); runNow();
+  }
 }
 async function runAI() {
   if (!SAMPLE_FN || !photos.length) return;
   const st = $("aiStatus"); st.classList.remove("err");
   aiCtl = new AbortController(); $("btnAI").disabled = true; $("btnStop").hidden = false;
-  st.textContent = "Claude 正在看照片、估算轴网与层高…（约 20–60 秒）";
+  st.textContent = "Claude 正在看照片、提取骨架并放大成结构…（约 20–60 秒）";
   try {
-    const o = await SAMPLE_FN.json(PROMPT($("notes").value.trim().slice(0, 600)), { images: photos, signal: aiCtl.signal, onText: ({ text }) => { st.textContent = "Claude 正在识别… 已生成 " + text.length + " 字"; } });
+    const o = await SAMPLE_FN.json(PROMPT($("notes").value.trim().slice(0, 600), +$("target").value > 0 ? Math.min(+$("target").value, 80) : 0), { images: photos, signal: aiCtl.signal, onText: ({ text }) => { st.textContent = "Claude 正在识别… 已生成 " + text.length + " 字"; } });
     applyAI(o);
     st.textContent = "识别完成，已生成模型并计算。可在下方修改尺寸后自动重算。";
   } catch (e) {

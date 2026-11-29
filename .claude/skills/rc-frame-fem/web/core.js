@@ -64,9 +64,23 @@ const RC = (() => {
       ys.forEach((y, iy) => { for (let ix = 0; ix < xs.length - 1; ix++) add({ name: `BX${ix}_${iy}_${iz}`, kind: "beam_x", i: [xs[ix], y, zs[iz]], j: [xs[ix + 1], y, zs[iz]], b: +bx.b, h: +bx.h, level: iz, ni: [ix, iy, iz], nj: [ix + 1, iy, iz], line: `Y=${y}` }); });
       xs.forEach((x, ix) => { for (let iy = 0; iy < ys.length - 1; iy++) add({ name: `BY${ix}_${iy}_${iz}`, kind: "beam_y", i: [x, ys[iy], zs[iz]], j: [x, ys[iy + 1], zs[iz]], b: +by.b, h: +by.h, level: iz, ni: [ix, iy, iz], nj: [ix, iy + 1, iz], line: `X=${x}` }); });
     }
+    // keep only members connected to the ground (rigid joints): drop floating pieces left by omissions
+    const adj = new Map(), link = (a, b, n) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, n]); };
+    for (const m of Object.values(members)) { const a = m.ni.join("_"), b = m.nj.join("_"); link(a, b, m.name); link(b, a, m.name); }
+    const seen = new Set([...adj.keys()].filter(k => k.endsWith("_0"))), stack = [...seen];
+    while (stack.length) { const k = stack.pop(); for (const [b] of adj.get(k) || []) if (!seen.has(b)) { seen.add(b); stack.push(b); } }
+    const dropped = [];
+    for (const m of Object.values(members)) if (!seen.has(m.ni.join("_"))) { dropped.push(m.name); delete members[m.name]; }
     const nodes = {};
     for (const m of Object.values(members)) for (const [k, p] of [[m.ni, m.i], [m.nj, m.j]]) nodes[k.join("_")] = { key: k.join("_"), idx: k, p };
-    return { cfg, xs, ys, zs, members, nodes };
+    if (!Object.values(members).some(m => m.kind === "column" && m.level === 1)) throw new Error("没有落地的柱，无法建模。");
+    // slab panels: user-omitted, or any edge beam missing
+    const omitPanels = new Set(((cfg.slab || {}).omit_panels || []).map(p => p.join("_")));
+    for (let iz = 1; iz < zs.length; iz++) for (let iy = 0; iy < ys.length - 1; iy++) for (let ix = 0; ix < xs.length - 1; ix++) {
+      const edges = [`BX${ix}_${iy}_${iz}`, `BX${ix}_${iy + 1}_${iz}`, `BY${ix}_${iy}_${iz}`, `BY${ix + 1}_${iy}_${iz}`];
+      if (edges.some(e => !members[e])) omitPanels.add(`${ix}_${iy}_${iz}`);
+    }
+    return { cfg, xs, ys, zs, members, nodes, dropped, omitPanels };
   }
 
   // ---------------------------------------------------------------- FE
@@ -168,7 +182,7 @@ const RC = (() => {
     const cracked = (cfg.options || {}).cracked !== false;
     const xs = fr.xs, ys = fr.ys, zs = fr.zs, top = zs.length - 1;
     const loads = cfg.loads || {}, slab = cfg.slab || {}, t = +slab.thickness || 0.15;
-    const omitPanels = new Set((slab.omit_panels || []).map(p => p.join("_")));
+    const omitPanels = fr.omitPanels;
     const gk = iz => t * GAMMA + (+(iz === top ? loads.roof_finishes_kPa : loads.finishes_kPa) || (iz === top ? 2.0 : 1.5));
     const qk = iz => { const v = iz === top ? loads.roof_live_kPa : loads.live_kPa; return v == null || v === "" ? (iz === top ? 1.0 : 2.0) : +v; };
 
@@ -236,7 +250,8 @@ const RC = (() => {
     const allCases = caseNames.concat(latCases);
     for (const c of allCases) nodal[c] = new Float64Array(ndof);
     for (const c of latCases) for (const iz in latForces[c]) {
-      const ns = levelNodes[iz], f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
+      const ns = levelNodes[iz]; if (!ns.length) continue;
+      const f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
       for (const nd of ns) nodal[c][nd.dof[k]] += f;
     }
 
@@ -329,6 +344,7 @@ const RC = (() => {
       const rows = []; let prev = [0, 0];
       for (let iz = 1; iz < zs.length; iz++) {
         const ns = levelNodes[iz]; let ux = 0, uy = 0;
+        if (!ns.length) continue;
         for (const nd of ns) for (const c in fac) { ux += fac[c] * D[c][nd.dof[0]]; uy += fac[c] * D[c][nd.dof[1]]; }
         ux /= ns.length; uy /= ns.length;
         const h = zs[iz] - zs[iz - 1];
@@ -527,7 +543,7 @@ const RC = (() => {
     for (const [n, d] of Object.entries(design)) {
       const o = Object.assign({}, d); delete o.name; members[n] = o;
     }
-    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: (cfg.slab || {}).omit_panels || [], members };
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), members };
   }
 
   return { run, buildFrame, analyze, designAll, designPayload, materials, area };
