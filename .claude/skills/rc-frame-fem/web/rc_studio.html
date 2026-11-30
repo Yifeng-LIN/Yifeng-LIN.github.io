@@ -1479,7 +1479,7 @@ function initViewer() {
     const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.r = Math.min(Math.max(V.r * pinch / d, 1), 600); pinch = d; }
     else if (pan) { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); }
-    else { V.th -= dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
+    else { V.th += dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
     V.dirty = true;
   });
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
