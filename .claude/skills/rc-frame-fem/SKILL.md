@@ -115,6 +115,9 @@ A licensed structural engineer has to verify the design.
 
 ## Web version: a deterministic pipeline
 
+Models can be **orthogonal grids** or **free 3D structures**: nodes, members in any direction, polygon slab panels, and fixed or pinned supports. Free templates: deck arch bridge, slant-legged rigid frame bridge, circular radial frame, ribbed dome on a wall. Claude can also return nodes and members directly (`free3d`).
+
+
 `web/rc_studio.html` is published at https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx. Its UI is in Chinese, English and French.
 Every stage has explicit inputs, outputs and pass/fail checks. A stage is changed and re-verified on its own, one at a time.
 

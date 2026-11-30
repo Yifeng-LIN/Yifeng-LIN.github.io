@@ -13,6 +13,7 @@
 - Use Eurocode (EC2 / EN 1990 / EN 1998) by default; GB only when the user picks it.
 - Whatever the input (photo, drawing, sketch, text), the longest overall dimension (length, width or height) must be at least 10 m; scale smaller things up.
 - When scaling, round spans and storey heights to whole metres.
+- Structures may be fully free 3D (inclined, curved, arches, domes, towers), not only orthogonal frames.
 - Main interest: large infrastructure (power plant main buildings, nuclear plants, bridges). Use the recognition guide `.claude/skills/rc-frame-fem/references/recognition_guide.md`.
 - Industrial-grade workflow: change one pipeline stage at a time and re-verify it (equilibrium, ULS, detailing checks, DXF audit, FreeCAD run).
 

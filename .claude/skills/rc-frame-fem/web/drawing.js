@@ -65,11 +65,19 @@ const DWG = (() => {
     return B;
   }
 
+  // member frame identical to the FE core and the detailing module
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const crs3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  function mframe(d) {
+    const ex = norm3(sub3(d.j, d.i)), ey = Math.abs(ex[2]) > 0.999 ? [1, 0, 0] : norm3([-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]]);
+    return [ex, ey, crs3(ex, ey)];
+  }
   // project a member's detailed 3D bars into its section plane (2D, origin at the section centre)
   function sectionProjector(d) {
-    if (d.kind === "column") { const C = d.i.map(v => v * 1000); return X => [X[0] - C[0], X[1] - C[1]]; }
-    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), n = [-e[1], e[0], 0], h = d.h * 1000;
-    return X => [(X[0] - I[0]) * n[0] + (X[1] - I[1]) * n[1], X[2] - (I[2] - h / 2)];
+    const I = d.i.map(v => v * 1000), [ex, ey, ez] = mframe(d);
+    if (d.kind === "column") return X => { const r = sub3(X, I); return [dot3(r, ey), dot3(r, ez)]; };
+    const n = crs3(ey, ex), h = d.h * 1000;
+    return X => { const r = sub3(X, I); return [dot3(r, n), dot3(r, ey) + h / 2]; };
   }
   const norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const proj2 = (segs, f) => segs.map(sg => sg.t === "L" ? { t: "L", a: f(sg.a), b: f(sg.b) } : { t: "A", a: f(sg.a), m: f(sg.m), b: f(sg.b), r: sg.r, ang: sg.ang });
@@ -99,10 +107,11 @@ const DWG = (() => {
 
   function beamElevBlock(d, T, det, P) {
     const B = Block("elev" + d.mark), L = d.length * 1000, h = d.h * 1000, bb = d.bars, st = d.stirrups, th = 70;
-    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), ax = d.kind === "beam_x" ? 0 : 1;
-    const f = X => [(X[0] - I[0]) * e[0] + (X[1] - I[1]) * e[1], X[2] - (I[2] - h)];
-    const col = pt => Object.values(P.members).find(c => c.kind === "column" && Math.abs(c.i[0] - pt[0]) < 1e-6 && Math.abs(c.i[1] - pt[1]) < 1e-6 && (c.level === d.level || c.level === d.level + 1));
-    const ci = col(d.i) ? (ax === 0 ? col(d.i).b : col(d.i).h) * 1000 : 0, cj = col(d.j) ? (ax === 0 ? col(d.j).b : col(d.j).h) * 1000 : 0;
+    const I = d.i.map(v => v * 1000), [e, k] = mframe(d);
+    const f = X => { const r = sub3(X, I); return [dot3(r, e), dot3(r, k) + h]; };
+    const colAt = key => { const cs = Object.values(P.members).filter(c => c.kind === "column" && (c.ni === key || c.nj === key)); return cs.find(c => c.nj === key) || cs[0] || null; };
+    const depth = c => { if (!c) return 0; const [, cu, cv] = mframe(c); return (Math.abs(dot3(e, cu)) * c.b + Math.abs(dot3(e, cv)) * c.h) * 1000; };
+    const ci = depth(colAt(d.ni)), cj = depth(colAt(d.nj));
     // columns at both ends (outline) and the beam between faces
     for (const [u, c] of [[0, ci], [L, cj]]) if (c) { line(B, "BEAM", [u - c / 2, -600], [u - c / 2, h + 400]); line(B, "BEAM", [u + c / 2, -600], [u + c / 2, h + 400]); }
     line(B, "CONCRETE", [ci / 2, 0], [L - cj / 2, 0]); line(B, "CONCRETE", [ci / 2, h], [L - cj / 2, h]);
@@ -138,6 +147,20 @@ const DWG = (() => {
     return B;
   }
 
+  // free 3D models: plan (XY) and two elevations (XZ, YZ) of the member centre-lines with marks
+  function viewBlock(P, T, view) {
+    const B = Block("view" + view), th = 250, proj = { xy: p => [p[0] * 1000, p[1] * 1000], xz: p => [p[0] * 1000, p[2] * 1000], yz: p => [p[1] * 1000, p[2] * 1000] }[view];
+    const seen = new Set();
+    for (const d of Object.values(P.members)) {
+      const a = proj(d.i), b = proj(d.j);
+      line(B, d.kind === "column" ? "CONCRETE" : "BEAM", a, b);
+      const key = d.mark + "@" + Math.round((a[0] + b[0]) / 2) + "," + Math.round((a[1] + b[1]) / 2);
+      if (!seen.has(key) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1500) { seen.add(key); text(B, "TEXT", [(a[0] + b[0]) / 2 + 60, (a[1] + b[1]) / 2 + 60], th * 0.55, d.mark, "l"); }
+    }
+    for (const k of P.support_nodes || []) { const n = (P.nodes || []).find(q => q[0] === k); if (n) { const c = proj(n.slice(1)); circle(B, "AXIS", c, 250); } }
+    text(B, "TITLE", [B.minx, B.miny - th * 2.5], th * 1.3, T("dwg.view." + view), "l");
+    return B;
+  }
   function scheduleBlock(P, T) {
     const B = Block("sched"), th = 120, rowH = 260, cols = [0, 1300, 3300, 6800, 10000, 11600];
     const heads = [T("dwg.mark"), T("dwg.size"), T("dwg.long"), T("dwg.stirr"), T("dwg.count")];
@@ -165,7 +188,8 @@ const DWG = (() => {
   function build(P, T) {
     for (const d of Object.values(P.members)) d.cover_mm = P.cover_m * 1000;
     const groups = { plans: [], sections: [], elevations: [], schedule: [] };
-    for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
+    if (P.type === "free") for (const v of ["xy", "xz", "yz"]) groups.plans.push(viewBlock(P, T, v));
+    else for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
     const marks = new Map(); for (const d of Object.values(P.members)) if (!marks.has(d.mark)) marks.set(d.mark, d);
     const sorted = [...marks.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
     const nameOf = {}; for (const [n, d] of Object.entries(P.members)) if (!nameOf[d.mark]) nameOf[d.mark] = n;

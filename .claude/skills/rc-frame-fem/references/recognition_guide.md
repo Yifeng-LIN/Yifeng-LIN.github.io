@@ -31,14 +31,27 @@ Extract everything literally before deciding anything:
 | `viaduct` | many equal spans on single or double column piers | 25–35 m spans, bent width, pier height |
 | `industrial` | single-storey hall, roof lights, crane rails | clear span 18–30 m, 6–9 m bays |
 | `building` | multi-storey office / housing / school | spans, storey heights |
+| `arch_bridge` (free 3D) | curved arch carrying the deck through spandrel columns | span, rise, width, deck level, panels |
+| `rigid_frame_bridge` (free 3D) | two inclined legs from the valley sides to the deck | span, leg projection, deck level, side spans |
+| `radial_building` (free 3D) | circular plan: rings of columns, radial and ring beams | ring radii, radial lines, storey heights |
+| `ribbed_dome` (free 3D) | dome on a cylindrical wall (containment-like, tanks, round halls) | radius, wall height, rise, ribs, rings |
+| `free3d` | any other non-orthogonal structure (inclined, curved, towers, irregular) | nodes `[id,x,y,z]`, members `[i,j,role,b,h]`, panels, supports |
 | `custom` | anything else (furniture, objects, unusual forms) | free-form grid + omitted members |
 
 Fill each parameter from written dimensions first, then from counts × a typical module, then from the template default.
 
+## Free 3D models
+Structures do not have to be orthogonal frames. A free model is a list of nodes, members (any direction), polygon slab panels and supports (fixed or pinned):
+- Member axes follow the FE convention: x along the member; y = global X for vertical members, otherwise "up" in the member's vertical plane; z = x × y.
+- Self-weight and panel loads act in global −Z and are split into axial and transverse parts. A panel load goes to its edge members in proportion to edge length, or to the nodes where an edge has no member.
+- Seismic forces follow the lateral force method on nodal masses: F_i = V·W_i·z_i / ΣW·z.
+- Members in compression (N / (A·fcd) > 0.1), such as arch ribs and inclined struts, are designed for N-M as beam-columns.
+- Detailing uses connectivity: collinear continuation, end supports, column continuation and supports at the base.
+
 ## Deterministic rules (applied in code, not left to the model)
 - **Code**: Eurocode (EC2 / EN 1990 / EN 1998) by default. Only a manual choice switches to GB.
 - **Overall size**: the longest of length, width and height must be **≥ 10 m**. Anything smaller is scaled up uniformly to 10 m.
-- **Whole metres**: whenever a model is scaled (an object, a sketch, or a chosen scale factor), every span and storey height is rounded to whole metres (spans ≥ 1 m, storeys ≥ 3 m). If rounding drops the longest dimension below 10 m, the largest span in that direction gets +1 m until it reaches 10 m.
+- **Whole metres** (free models: node coordinates are rounded, and coincident nodes are merged): whenever a model is scaled (an object, a sketch, or a chosen scale factor), every span and storey height is rounded to whole metres (spans ≥ 1 m, storeys ≥ 3 m). If rounding drops the longest dimension below 10 m, the largest span in that direction gets +1 m until it reaches 10 m.
 - **Templates**: the generator turns parameters into the grid, sections, loads and omitted members. A large main bay keeps floors only at the listed levels and the roof, and gets main-span beam overrides.
 - Every result then goes through the pipeline gates: equilibrium, ULS design, detailing checks, DXF audit.
 

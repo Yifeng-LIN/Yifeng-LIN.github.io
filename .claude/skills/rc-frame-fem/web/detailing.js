@@ -8,6 +8,7 @@ const DET = (() => {
   const mul = (p, s) => [p[0] * s, p[1] * s, p[2] * s];
   const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
   const norm = p => { const l = Math.hypot(...p) || 1; return mul(p, 1 / l); };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const DEG = Math.PI / 180;
 
@@ -93,24 +94,32 @@ const DET = (() => {
   }
 
   // ------------------------------------------------------------------ helpers on the payload
-  function index(P) {
-    const cols = {};
-    for (const [n, d] of Object.entries(P.members)) if (d.kind === "column") cols[`${Math.round(d.i[0] * 1000)},${Math.round(d.i[1] * 1000)},${d.level}`] = d;
-    const colAt = (pt, lev) => cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev}`] || cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev + 1}`] || null;
-    return { colAt };
+  // member frame: x along the member; y = global X for vertical members, else "up" in the member's vertical plane; z = x × y
+  function frame(d) {
+    const ex = norm(sub(d.j, d.i));
+    const ey = Math.abs(ex[2]) > 0.999 ? [1, 0, 0] : norm([-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]]);
+    return [ex, ey, cross(ex, ey)];
   }
-  const nameParts = n => { const m = /^(C|BX|BY)(\d+)_(\d+)_(\d+)$/.exec(n); return m ? [m[1], +m[2], +m[3], +m[4]] : null; };
+  // connectivity: which members meet at each node, columns at a node, continuation through a node
+  function index(P) {
+    const at = {};
+    for (const [n, d] of Object.entries(P.members)) { (at[d.ni] = at[d.ni] || []).push(n); (at[d.nj] = at[d.nj] || []).push(n); }
+    const away = (d, key) => key === d.ni ? norm(sub(d.j, d.i)) : norm(sub(d.i, d.j));   // direction from the node into the member
+    const colAt = key => { const cs = (at[key] || []).map(n => P.members[n]).filter(d => d.kind === "column"); return cs.find(d => d.nj === key) || cs[0] || null; };
+    const continues = (name, key, isCol) => { const d = P.members[name], out = away(d, key); return (at[key] || []).some(n => n !== name && (P.members[n].kind === "column") === isCol && dot(away(P.members[n], key), out) < -0.98); };
+    const membersAt = key => (at[key] || []).map(n => P.members[n]);
+    return { colAt, continues, membersAt, supports: new Set(P.support_nodes || []) };
+  }
 
   // ------------------------------------------------------------------ beams
   function detailBeam(name, d, P, R, idx) {
     const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, bb = d.bars;
-    const ax = d.kind === "beam_x" ? 0 : 1, [, ix, iy, iz] = nameParts(name);
-    const e = norm(sub(d.j, d.i)), k = [0, 0, 1], n = cross(k, e);
+    const [e, k] = frame(d), n = cross(k, e);
     const I = mul(d.i, 1000), L = d.length * 1000;
-    const colI = idx.colAt(d.i, d.level), colJ = idx.colAt(d.j, d.level);
-    const ci = colI ? (ax === 0 ? colI.b : colI.h) * 1000 : 0, cj = colJ ? (ax === 0 ? colJ.b : colJ.h) * 1000 : 0;
-    const nb = (dx, dy) => P.members[ax === 0 ? `BX${ix + dx}_${iy}_${iz}` : `BY${ix}_${iy + dy}_${iz}`];
-    const extI = !(ax === 0 ? nb(-1, 0) : nb(0, -1)), extJ = !(ax === 0 ? nb(1, 0) : nb(0, 1));
+    const colI = idx.colAt(d.ni), colJ = idx.colAt(d.nj);
+    const depthAlong = c => { if (!c) return 0; const [, cu, cv] = frame(c); return (Math.abs(dot(e, cu)) * c.b + Math.abs(dot(e, cv)) * c.h) * 1000; };   // column size seen along the beam
+    const ci = depthAlong(colI), cj = depthAlong(colJ);
+    const extI = !idx.continues(name, d.ni, false), extJ = !idx.continues(name, d.nj, false);
     const Pt = (u, p, q) => add(add(add(I, mul(e, u)), mul(n, p)), mul(k, q - h));
     const bars = [], checks = [];
     const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
@@ -132,7 +141,7 @@ const DET = (() => {
     // longitudinal bar along the beam from end i to end j (or to a cut-off), bending at exterior ends
     function longBar(role, dd, p, q, fromEnd, toU, top) {
       // fromEnd: null = full length; "i" = from end i to the cut-off toU; "j" = from the cut-off toU to end j
-      const bdir = [0, 0, top ? -1 : 1];                     // top bars bend down, bottom bars bend up
+      const bdir = mul(k, top ? -1 : 1);                     // top bars bend down, bottom bars bend up (in the member's plane)
       const Ei = endInfo("i", dd, top), Ej = endInfo("j", dd, top);
       const u0 = Ei.ext ? Ei.c / 2 - Ei.lhFace : -Ei.c / 2 + cover + 10;          // bar end (or hook leg) near i
       const u1 = Ej.ext ? L - Ej.c / 2 + Ej.lhFace : L + Ej.c / 2 - cover - 10;  // bar end (or hook leg) near j
@@ -192,38 +201,40 @@ const DET = (() => {
   }
 
   // ------------------------------------------------------------------ columns
-  function detailColumn(name, d, P, R) {
+  function detailColumn(name, d, P, R, idx) {
     const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, phi = d.bars.d;
-    const [, ix, iy, iz] = nameParts(name), above = P.members[`C${ix}_${iy}_${iz + 1}`];
-    const C = mul(d.i, 1000), z0 = d.i[2] * 1000, z1 = d.j[2] * 1000;
+    const above = idx.continues(name, d.nj, true), onSupport = idx.supports.has(d.ni);
+    const [ax, u, v] = frame(d), I = mul(d.i, 1000), Lc = d.length * 1000;
+    const Q = (x, y, s) => add(add(add(I, mul(u, x)), mul(v, y)), mul(ax, s));   // section (x along b, y along h), s along the axis
+    const C = I, z0 = 0, z1 = Lc;
     const bars = [], checks = [];
     const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
     const lap = R.lap(phi, false), Dm = R.mandrel(phi, "bar"), rb = Dm / 2 + phi / 2;
     // beam depth at the top (deepest beam framing in) to place the top bend under the beam top bars
-    let hb = 0; for (const m of Object.values(P.members)) if (m.kind !== "column" && m.level === iz && ((Math.abs(m.i[0] - d.j[0]) < 1e-6 && Math.abs(m.i[1] - d.j[1]) < 1e-6) || (Math.abs(m.j[0] - d.j[0]) < 1e-6 && Math.abs(m.j[1] - d.j[1]) < 1e-6))) hb = Math.max(hb, m.h * 1000);
+    let hb = 0; for (const m of idx.membersAt(d.nj)) if (m.kind !== "column") hb = Math.max(hb, m.h * 1000);
     const crank = Math.max(10 * phi, 100);
     for (const [x, y] of d.bars.xy) {
-      const base = [C[0] + x, C[1] + y], segs = [];
-      const inward = norm([Math.abs(x) >= Math.abs(y) ? -Math.sign(x) || -1 : 0, Math.abs(y) > Math.abs(x) ? -Math.sign(y) || -1 : 0, 0]);
+      const segs = [], B0 = Q(x, y, 0);
+      const in2 = [Math.abs(x) >= Math.abs(y) ? -Math.sign(x) || -1 : 0, Math.abs(y) > Math.abs(x) ? -Math.sign(y) || -1 : 0];
+      const inward = norm(add(mul(u, in2[0]), mul(v, in2[1])));
       let shape = "00";
       // bottom: foundation starter with an outward 90° foot, or start at the floor (lapped with the bars below)
-      if (iz === 1) {
+      if (onSupport) {
         const embed = Math.max(R.code === "EC2" ? R.lbdHook(phi, false) : 0.6 * R.lbRqd(phi, false), 20 * phi), foot = R.code === "EC2" ? 12 * phi : Math.max(6 * phi, 150);
-        const out = mul(inward, -1), Pf = [base[0], base[1], z0 - embed + rb];
-        const hook = bentEnd(Pf, [0, 0, -1], out, 0, rb, foot);
+        const out = mul(inward, -1), Pf = Q(x, y, -(embed - rb));
+        const hook = bentEnd(Pf, mul(ax, -1), out, 0, rb, foot);
         for (let q = hook.length - 1; q >= 0; q--) { const s = hook[q]; segs.push(s.t === "L" ? { t: "L", a: s.b, b: s.a } : { t: "A", a: s.b, m: s.m, b: s.a, r: s.r, ang: s.ang }); }
-        segs.push({ t: "L", a: Pf, b: [base[0], base[1], z0] }); shape = "11";
+        segs.push({ t: "L", a: Pf, b: B0 }); shape = "11";
       }
-      const zs = [base[0], base[1], z0];
       if (above) {
-        // straight up to the crank, crank inward by phi over 'crank' length, then lap length above the floor
-        const zc = z1 - crank, Pc = [base[0], base[1], zc], Pk = [base[0] + inward[0] * phi, base[1] + inward[1] * phi, z1];
-        segs.push({ t: "L", a: zs, b: Pc }, { t: "L", a: Pc, b: Pk }, { t: "L", a: Pk, b: [Pk[0], Pk[1], z1 + lap] });
+        // straight up to the crank, crank inward by phi over 'crank' length, then lap length beyond the node
+        const Pc = Q(x, y, z1 - crank), Pk = add(Q(x, y, z1), mul(inward, phi));
+        segs.push({ t: "L", a: B0, b: Pc }, { t: "L", a: Pc, b: Pk }, { t: "L", a: Pk, b: add(Pk, mul(ax, lap)) });
         shape = shape === "11" ? "12" : "21";
       } else {
-        // top storey: up to under the beam top bars, 90° bend inward, tail 12d
+        // top of the column line: up to under the beam top bars, 90° bend inward, tail 12d
         const zt = z1 - cover - 10 - 25 - phi / 2 - rb;
-        segs.push(...bentEnd(zs, [0, 0, 1], inward, zt - z0, rb, R.colTopTail(phi)));
+        segs.push(...bentEnd(B0, ax, inward, zt - z0, rb, R.colTopTail(phi)));
         shape = shape === "11" ? "12" : "11";
       }
       bars.push({ role: "col_long", d: phi, shape, path: segs, len: pathLen(segs) });
@@ -231,9 +242,9 @@ const DET = (() => {
     // ties
     const Dt = Math.max(R.mandrel(dst, "stirrup"), phi), Rt = Dt / 2 + dst / 2, ext = R.hookExt(dst);
     const a2 = b / 2 - cover - dst / 2, c2 = h / 2 - cover - dst / 2, H = z1 - z0, offs = [];
-    let zz = 50; while (zz <= H - 50 + 1e-6) { offs.push(z0 + zz); zz += (st.end_len > 0 && (zz < st.end_len || zz > H - st.end_len)) ? st.s_end : st.s_mid; }
-    const tie0 = map2D(link2D(a2, c2, Rt, ext), pq => [C[0] + pq[0], C[1] + pq[1], 0]);
-    bars.push({ role: "tie", d: dst, shape: "51", path: tie0, len: pathLen(tie0), copies: { dir: [0, 0, 1], offsets: offs } });
+    let zz = 50; while (zz <= H - 50 + 1e-6) { offs.push(zz); zz += (st.end_len > 0 && (zz < st.end_len || zz > H - st.end_len)) ? st.s_end : st.s_mid; }
+    const tie0 = map2D(link2D(a2, c2, Rt, ext), pq => Q(pq[0], pq[1], 0));
+    bars.push({ role: "tie", d: dst, shape: "51", path: tie0, len: pathLen(tie0), copies: { dir: ax, offsets: offs } });
     // crossties so that no bar is further than the limit from a restrained bar
     const xs = [...new Set(d.bars.xy.map(q => q[0]))].sort((p, q) => p - q), ys = [...new Set(d.bars.xy.map(q => q[1]))].sort((p, q) => p - q);
     const needX = xs.filter(x => Math.min(x - xs[0], xs[xs.length - 1] - x) > R.restrain), needY = ys.filter(y => Math.min(y - ys[0], ys[ys.length - 1] - y) > R.restrain);
@@ -241,8 +252,8 @@ const DET = (() => {
     const restrainedX = [xs[0], xs[xs.length - 1], ...needX], restrainedY = [ys[0], ys[ys.length - 1], ...needY];
     for (const x of xs) worst = Math.max(worst, Math.min(...restrainedX.map(r => Math.abs(r - x))));
     for (const y of ys) worst = Math.max(worst, Math.min(...restrainedY.map(r => Math.abs(r - y))));
-    for (const x of needX) { const ct = map2D(crosstie2D(c2, Rt, ext), pq => [C[0] + x + pq[0] - Rt, C[1] + pq[1], 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
-    for (const y of needY) { const ct = map2D(crosstie2D(a2, Rt, ext), pq => [C[0] + pq[1], C[1] + y - pq[0] + Rt, 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
+    for (const x of needX) { const ct = map2D(crosstie2D(c2, Rt, ext), pq => Q(x + pq[0] - Rt, pq[1], 0)); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: ax, offsets: offs } }); }
+    for (const y of needY) { const ct = map2D(crosstie2D(a2, Rt, ext), pq => Q(pq[1], y - pq[0] + Rt, 0)); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: ax, offsets: offs } }); }
     // checks
     chk("cover", R.refCover, Math.max(R.cmin, dst), cover, cover >= Math.max(R.cmin, dst) - 1e-6);
     const sx = xs.length > 1 ? (xs[1] - xs[0]) - phi : Infinity, sy = ys.length > 1 ? (ys[1] - ys[0]) - phi : Infinity, clear = Math.min(sx, sy);
@@ -259,7 +270,7 @@ const DET = (() => {
   // ------------------------------------------------------------------ all members + schedule
   function detailAll(P, seismic) {
     const R = rules(P.code, P.mat, seismic), idx = index(P), out = { members: {}, rules: { code: P.code } };
-    for (const [n, d] of Object.entries(P.members)) out.members[n] = d.kind === "column" ? detailColumn(n, d, P, R) : detailBeam(n, d, P, R, idx);
+    for (const [n, d] of Object.entries(P.members)) out.members[n] = d.kind === "column" ? detailColumn(n, d, P, R, idx) : detailBeam(n, d, P, R, idx);
     // bar bending schedule: every bar of every member, grouped by member mark and identical bar (role, d, shape, length)
     const sched = new Map(), countMark = {}, byMark = {};
     for (const [n, d] of Object.entries(P.members)) { countMark[d.mark] = (countMark[d.mark] || 0) + 1; (byMark[d.mark] = byMark[d.mark] || []).push(n); }

@@ -57,8 +57,12 @@ const sbxh = o => `${Math.round(o.b * 1000)}×${Math.round(o.h * 1000)}`;
 const projName = b => typeof b.project === "object" ? b.project[LANG] : b.project;
 
 function writeForm(b) {
+  const free = b.type === "free";
+  document.querySelectorAll(".gridonly").forEach(e => e.hidden = free);
+  $("freeInfo").hidden = !free;
+  if (free) $("freeInfo").textContent = t("geo.freeInfo", { n: b.model.nodes.length, m: b.model.members.length, p: (b.model.panels || []).length, s: (b.model.supports || []).length });
   $("proj").value = projName(b) || "";
-  $("spx").value = TPL.fmtList(b.spans.x); $("spy").value = TPL.fmtList(b.spans.y); $("sth").value = TPL.fmtList(b.spans.h);
+  if (!free) { $("spx").value = TPL.fmtList(b.spans.x); $("spy").value = TPL.fmtList(b.spans.y); $("sth").value = TPL.fmtList(b.spans.h); }
   $("omit").value = (b.omit || []).join(", ");
   $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
   $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
@@ -77,7 +81,21 @@ function syncLatUI() {
   const v = document.querySelector("input[name=lat]:checked").value;
   $("seisBox").hidden = v !== "seismic"; $("windBox").hidden = v !== "wind"; $("dirBox").hidden = v === "none";
 }
+function readFormFree() {
+  const b = state.base, lat = document.querySelector("input[name=lat]:checked").value, dirs = [];
+  if ($("dx").checked) dirs.push("x"); if ($("dy").checked) dirs.push("y");
+  const cfg = {
+    type: "free", project: $("proj").value.trim() || "RC structure", code: $("code").value, concrete: $("conc").value, steel: $("steel").value,
+    nodes: b.model.nodes, members: b.model.members, panels: b.model.panels || [], supports: b.model.supports || [],
+    slab: { thickness: (+$("slab").value || 150) / 1000 }, member_overrides: JSON.parse(JSON.stringify(b.member_overrides || {})),
+    loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
+    lateral: { type: lat, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
+    options: { cracked: true, gravity: $("grav").checked }, assumptions: b.assumptions || []
+  };
+  return { cfg, opts: { gravity: $("grav").checked, lateral: lat === "none" || !dirs.length ? "none" : lat, dirs, autoSize: $("auto").checked ? 6 : 0 } };
+}
 function readForm() {
+  if (state.base.type === "free") return readFormFree();
   const sx = list($("spx").value), sy = list($("spy").value), sh = list($("sth").value);
   if (!sx.length || !sy.length || !sh.length) throw { key: "err.spans" };
   if (sx.length > 30 || sy.length > 12 || sh.length > 20) throw { key: "err.big" };
@@ -127,7 +145,7 @@ function buildPipeline(cfg, opts, out, detail, ms) {
   const uFail = ds.filter(d => !d.ok).length;
   const inHash = RC.hash({ cfg, opts }), outHash = RC.hash({ d: RC.designPayload(cfg, fr, res, design), b: detail.summary });
   return { inHash, outHash, ms, stages: [
-    { id: "input", ok: maxDim(fr) >= 10 - 1e-9, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) + " · " + t("pp.size", { l: fmt(maxDim(fr), 1) }) },
+    { id: "input", ok: maxDim(fr) >= 10 - 1e-9, info: (fr.free ? t("pp.inputFree", { h: inHash, n: Object.keys(fr.nodes).length, m: ds.length }) : t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 })) + " · " + t("pp.size", { l: fmt(maxDim(fr), 1) }) },
     { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
     { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
     { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
@@ -257,7 +275,19 @@ function placeLabels() {
   }
 }
 function colAt(p) { const n = Object.values(state.result.design).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b, n.h] : [0, 0]; }
+function memberFrame(d) {   // same convention as the FE core: x along, y = global X for vertical members else "up", z = x × y
+  const ex = new THREE.Vector3(d.j[0] - d.i[0], d.j[1] - d.i[1], d.j[2] - d.i[2]).normalize();
+  const ey = Math.abs(ex.z) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-ex.z * ex.x, -ex.z * ex.y, 1 - ex.z * ex.z).normalize();
+  return [ex, ey, new THREE.Vector3().crossVectors(ex, ey)];
+}
+const T3 = v => new THREE.Vector3(v.x, v.z, -v.y);   // user (x,y,z) vector -> three.js
 function memberBox(d) {
+  if (state.result.fr.free) {   // oriented box centred on the member axis: x along, y (local) = depth, z (local) = width
+    const [ex, ey, ez] = memberFrame(d), col = d.kind === "column";
+    const g = new THREE.BoxGeometry(d.length, col ? d.b : d.h, col ? d.h : d.b);
+    const m4 = new THREE.Matrix4().makeBasis(T3(ex), T3(ey), T3(ez)); g.applyMatrix4(m4);
+    return [g, toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2))];
+  }
   if (d.kind === "column") return [new THREE.BoxGeometry(d.b, d.length, d.h), toThree([d.i[0], d.i[1], (d.i[2] + d.j[2]) / 2])];
   const ci = colAt(d.i), cj = colAt(d.j), ax = d.kind === "beam_x" ? 0 : 1;
   const a0 = d.i[ax] + ci[ax] / 2, a1 = d.j[ax] - cj[ax] / 2, Lc = Math.max(a1 - a0, 0.05), mid = d.i.slice();
@@ -281,7 +311,13 @@ function buildScene() {
   if (fe) buildFE(); else V.group.add(rebarMesh(V.showAll ? Object.keys(design) : [sel].filter(Boolean)));
   V.slabs = new THREE.Group();
   const tt = (state.cfgUsed.slab || {}).thickness || 0.15, sm = new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.08 : 0.18, depthWrite: false });
-  for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
+  if (fr.free) for (const pn of fr.panels) {
+    const P = pn.nodes.map(k => toThree(fr.nodes[k].p)), pos = [];
+    for (let k = 1; k < P.length - 1; k++) for (const q of [P[0], P[k], P[k + 1]]) pos.push(q.x, q.y, q.z);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    V.slabs.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.12 : 0.25, side: THREE.DoubleSide, depthWrite: false })));
+  }
+  if (!fr.free) for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
     if (fr.omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
     const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy], m = new THREE.Mesh(new THREE.BoxGeometry(lx, tt, ly), sm);
     m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - tt / 2])); V.slabs.add(m);
@@ -312,7 +348,17 @@ function renderContour(info) {
   box.replaceChildren(head, bar, el("div", info.foot, "cfoot"));
 }
 function lineSeg(pts, color, opacity = 1) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
+function buildDimsFree() {
+  const { fr } = state.result, [x0, x1] = fr.xs, [y0, y1] = fr.ys, zs = fr.zs, z0 = zs[0], z1 = zs[zs.length - 1], off = 0.06 * modelSize() + 0.8, seg = [], P = (x, y, z) => toThree([x, y, z]);
+  seg.push(P(x0, y0 - off, z0), P(x1, y0 - off, z0), P(x0 - off, y0, z0), P(x0 - off, y1, z0), P(x1 + off, y0, z0), P(x1 + off, y0, z1));
+  for (const [a, b] of [[P(x0, y0 - off * 1.2, z0), P(x0, y0 - off * 0.8, z0)], [P(x1, y0 - off * 1.2, z0), P(x1, y0 - off * 0.8, z0)], [P(x0 - off * 1.2, y0, z0), P(x0 - off * 0.8, y0, z0)], [P(x0 - off * 1.2, y1, z0), P(x0 - off * 0.8, y1, z0)]]) seg.push(a, b);
+  addLabel(P((x0 + x1) / 2, y0 - off, z0), "Lx " + fmt(x1 - x0, 2), "dim"); addLabel(P(x0 - off, (y0 + y1) / 2, z0), "Ly " + fmt(y1 - y0, 2), "dim"); addLabel(P(x1 + off, y0, (z0 + z1) / 2), "H " + fmt(z1 - z0, 2), "dim");
+  const step = Math.max(1, Math.ceil(zs.length / 10));
+  zs.forEach((z, k) => { if (k % step && k !== zs.length - 1) return; seg.push(P(x1 + off * 0.85, y0, z), P(x1 + off * 1.15, y0, z)); addLabel(P(x1 + off * 1.6, y0, z), (z >= 0 ? "+" : "") + z.toFixed(3), "dim"); });
+  V.group.add(lineSeg(seg, new THREE.Color("#2f7d4f"), 0.9));
+}
 function buildDims() {
+  if (state.result.fr.free) return buildDimsFree();
   const { fr } = state.result, xs = fr.xs, ys = fr.ys, zs = fr.zs, off = 0.06 * modelSize() + 0.8, seg = [];
   const P = (x, y, z) => toThree([x, y, z]), tick = off * 0.15, yd = ys[0] - off, xd = xs[0] - off, xr = xs[xs.length - 1] + off;
   seg.push(P(xs[0], yd, 0), P(xs[xs.length - 1], yd, 0));
@@ -331,14 +377,15 @@ function buildFE() {
   for (const d of Object.values(design)) segs.push(toThree(d.i), toThree(d.j));
   V.group.add(lineSeg(segs, C3("--ink"), 0.55));
   const sg = new THREE.BoxGeometry(0.35, 0.12, 0.35), sm = new THREE.MeshStandardMaterial({ color: C3("--muted") });
-  for (const n of res.nodeList) if (n.fixed) { const m = new THREE.Mesh(sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, -0.06, 0)); V.group.add(m); }
+  const pg = new THREE.SphereGeometry(0.22, 12, 8);
+  for (const n of res.nodeList) if (n.support) { const m = new THREE.Mesh(n.support === "pinned" ? pg : sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, n.support === "pinned" ? 0 : -0.06, 0)); V.group.add(m); }
   const type = state.diag, size = modelSize(), k = Math.pow(2, state.dscale);
   if (type === "D") return buildDeformed(size * 0.05 * k);
   if (type === "N") return buildAxial();
   const items = [];
   for (const d of Object.values(design)) {
     const R = res.elem[d.name].R;
-    const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? [0, 0, -1] : [0, 0, 1]]];
+    const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? R[1].map(v => -v) : R[1]]];
     for (const [key, dir] of parts) items.push({ d, dir, dg: diagram(d.name, key) });
   }
   let lo = Infinity, hi = -Infinity, mx = null, mn = null;
@@ -380,7 +427,7 @@ function buildDeformed(target) {
   const { design, res, fr } = state.result, m = res.meta;
   let cname = state.combo; if (cname === "ENV") cname = Object.keys(m.sls)[0] || Object.keys(m.combos)[0];
   const fac = comboFactors(cname), Dg = {};
-  for (const n of res.nodeList) Dg[n.key] = n.fixed ? [0, 0, 0] : [0, 1, 2].map(k => Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0));
+  for (const n of res.nodeList) Dg[n.key] = [0, 1, 2].map(k => n.dof && n.dof[k] != null ? Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0) : 0);
   const shapes = []; let umax = 1e-12, best = null;
   for (const d of Object.values(design)) {
     const e = res.elem[d.name], R = e.R, ui = Dg[fr.members[d.name].ni.join("_")], uj = Dg[fr.members[d.name].nj.join("_")];
@@ -483,10 +530,12 @@ function table(heads, rows, onRow) {
   for (const r of rows) { const tr = el("tr", null, r.fail ? "fail" : ""); r.cells.forEach((c, k) => tr.append(el("td", c, k > 0 ? "mono" : ""))); if (onRow) tr.addEventListener("click", () => onRow(r)); body.append(tr); }
   tb.append(th, body); const w = el("div", null, "tablewrap"); w.append(tb); return w;
 }
-const kindName = d => t(d.kind === "column" ? "kind.col" : d.kind === "beam_x" ? "kind.bx" : "kind.by");
+const kindName = d => t(d.reclass ? "kind.strut" : d.kind === "column" ? "kind.col" : d.kind === "beam_x" ? "kind.bx" : d.kind === "beam_y" ? "kind.by" : "kind.beam");
 const comboLabel = () => state.combo === "ENV" ? t("v.env") : state.combo;
 function renderSubtabs() {
-  $("subtabs").replaceChildren(...SUBS[state.step].map(k => { const b = el("button", t("sub." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(state.sub[state.step] === k)); b.addEventListener("click", () => { state.sub[state.step] = k; renderSubtabs(); renderPane(); }); return b; }));
+  const subs = SUBS[state.step].filter(k => !(k === "frame" && state.result && state.result.fr.free));
+  if (!subs.includes(state.sub[state.step])) state.sub[state.step] = subs[0];
+  $("subtabs").replaceChildren(...subs.map(k => { const b = el("button", t("sub." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(state.sub[state.step] === k)); b.addEventListener("click", () => { state.sub[state.step] = k; renderSubtabs(); renderPane(); }); return b; }));
 }
 function renderPane() {
   if (!state.result) return;
@@ -701,6 +750,7 @@ function scaleChoice() { const v = document.querySelector("input[name=scale]:che
 function currentModelBrief() {
   if (!state.cfgUsed || state.isExample) return "";
   const c = state.cfgUsed, sp = a => a.slice(1).map((v, i) => +(v - a[i]).toFixed(3)), mm = s => ({ b: Math.round(s.b * 1000), h: Math.round(s.h * 1000) });
+  if (c.type === "free") return JSON.stringify({ template: state.base.template || "free3d", params: state.base.tplParams || null, nodes: c.nodes.length <= 120 ? c.nodes : c.nodes.length + " nodes", members: c.members.length <= 200 ? c.members.map(m => [m.i, m.j, m.role, Math.round(m.b * 1000), Math.round(m.h * 1000)]) : c.members.length + " members" });
   return JSON.stringify({ template: state.base.template || "custom", params: state.base.tplParams || null, x_spans: sp(c.grid.x), y_spans: sp(c.grid.y), storey_heights: sp(c.grid.levels), column: mm(c.sections.column), beam_x: mm(c.sections.beam_x), beam_y: mm(c.sections.beam_y), omit: c.omit });
 }
 const LANG_NAME = { zh: "Simplified Chinese", en: "English", fr: "French" };
@@ -724,10 +774,26 @@ function sizeRule(b, roundToMetre) {
   return { k, L, rounded: !!roundToMetre, note: t("size.note", { l: fmt(L, 1) }) + (roundToMetre ? t("size.scaled", { k: fmt(k, 2) }) : "") };
 }
 
+function sizeRuleFree(b, roundToMetre) {
+  const M = b.model, ext = a => Math.max(...M.nodes.map(n => n[a])) - Math.min(...M.nodes.map(n => n[a]));
+  const L0 = Math.max(ext(1), ext(2), ext(3)); let k = 1;
+  if (L0 < 10) { k = 10 / Math.max(L0, 1e-6); roundToMetre = true; }
+  if (k !== 1 || roundToMetre) {
+    const q = v => roundToMetre ? Math.round(v * k) : +(v * k).toFixed(3), seen = {}, alias = {};
+    const nodes = [];
+    for (const [id, x, y, z] of M.nodes) { const c = [q(x), q(y), q(z)], key = c.join(","); if (seen[key]) alias[id] = seen[key]; else { seen[key] = id; alias[id] = id; nodes.push([id, ...c]); } }
+    M.nodes = nodes; const A = id => alias[id] || id;
+    M.members = M.members.map(m => Object.assign({}, m, { i: A(m.i), j: A(m.j) })).filter(m => m.i !== m.j);
+    M.panels = (M.panels || []).map(p => ({ ...p, nodes: [...new Set(p.nodes.map(A))] })).filter(p => p.nodes.length >= 3);
+    M.supports = (M.supports || []).map(([id, ty]) => [A(id), ty]);
+  }
+  const L = Math.max(ext(1), ext(2), ext(3));
+  return { k, L, note: t("size.note", { l: fmt(L, 1) }) + (roundToMetre ? t("size.scaled", { k: fmt(k, 2) }) : "") };
+}
 // ---- templates
 function applyTemplate(id, params, aiNotes) {
   const b = TPL.generate(id, params, LANG);
-  const sz = sizeRule(b, false);
+  const sz = b.type === "free" ? sizeRuleFree(b, false) : sizeRule(b, false);
   b.aiNotes = aiNotes || []; b.sizeNote = sz.note;
   b.assumptions = b.assumptions.concat(b.aiNotes, [sz.note]);
   state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
@@ -744,9 +810,9 @@ function renderTplParams() {
   card.hidden = false; $("tplName").textContent = TPL.NAME[id][LANG];
   const p = state.base.tplParams, box = $("tplFields");
   box.replaceChildren(...Object.keys(TPL.T[id].params).map(k => {
-    const f = el("div", null, "field" + (Array.isArray(p[k]) && !["col", "beam_x", "beam_y", "beam_main"].includes(k) ? " full" : "")), lab = el("label", TPL.PL[k][LANG]), inp = el("input");
+    const f = el("div", null, "field" + (Array.isArray(p[k]) && !["col", "beam_x", "beam_y", "beam_main", "arch", "leg"].includes(k) ? " full" : "")), lab = el("label", TPL.PL[k][LANG]), inp = el("input");
     inp.id = "tp_" + k; lab.htmlFor = inp.id; inp.dataset.key = k;
-    if (["col", "beam_x", "beam_y", "beam_main"].includes(k)) { inp.type = "text"; inp.value = `${p[k][0]}×${p[k][1]}`; }
+    if (["col", "beam_x", "beam_y", "beam_main", "arch", "leg"].includes(k)) { inp.type = "text"; inp.value = `${p[k][0]}×${p[k][1]}`; }
     else if (Array.isArray(p[k])) { inp.type = "text"; inp.value = TPL.fmtList(p[k]); }
     else { inp.type = "number"; inp.step = k === "ag" ? "0.01" : "any"; inp.value = p[k]; }
     inp.addEventListener("input", () => { clearTimeout(state.tplTimer); state.tplTimer = setTimeout(() => applyTemplate(id, readTplParams(), state.base.aiNotes), 400); });
@@ -789,9 +855,10 @@ RULES
 - Fill template parameters: written dimensions first and exactly; then counts × a typical module; then the template defaults. Give spans as full lists.
 - Overall size: the longest of length, width and height must be at least 10 m. Objects, furniture and sketches of objects are scaled up${scale ? " by EXACTLY ×" + scale : " automatically"}, and every span and storey height is then rounded to whole metres.
 - Eurocode is used; do not choose a design code.
+- For "free3d" (structures that are not orthogonal grids: inclined legs, arches, curved or radial plans, towers, irregular shapes, objects with slanted parts) give the members directly in "free": nodes [[id,x,y,z]] in metres (z up, ground at 0), members [[i,j,role,b_mm,h_mm]] with role "beam" | "column" | "auto", panels [[node ids around a floor or deck]], supports [[id,"fixed"|"pinned"]] (default: all ground nodes fixed). At most 400 nodes and 800 members; every member must reach a support through other members.
 - For "custom" fill: x_spans, y_spans, storey_heights (m), column/beam_x/beam_y {b,h} (mm), slab_mm, omit_columns / omit_beams_x / omit_beams_y / omit_panels as [ix,iy,iz] (column C{ix}_{iy}_{iz} sits below level iz), live_kPa, roof_live_kPa, facade_kN_m, is_building, scale_factor.
 Reply with ONE JSON object only; "assumptions" in ${LANG_NAME[LANG]}:
-{"template":"id","params":{},"custom":null,"confidence":"low|medium|high","assumptions":["one short sentence each: what was read, which values were written vs estimated, scale factor"]}`;
+{"template":"id","params":{},"custom":null,"free":null,"confidence":"low|medium|high","assumptions":["one short sentence each: what was read, which values were written vs estimated, scale factor"]}`;
 }
 function renderReading(r) {
   const box = $("reading"); if (!r) { box.hidden = true; return; }
@@ -801,6 +868,25 @@ function renderReading(r) {
   sec(t("rd.texts"), (r.texts || []).map(x => `${String(x.text).slice(0, 60)} → ${String(x.meaning || "").slice(0, 100)}`));
   sec(t("rd.dims"), (r.dimensions || []).map(x => `${String(x.item).slice(0, 60)}: ${fmt(+x.value_m, 2)} m (${t("rd.src." + (["written", "measured", "estimated"].includes(x.source) ? x.source : "estimated"))})`));
   sec(t("rd.feats"), (r.features || []).map(x => String(x).slice(0, 80)));
+}
+function applyFreeModel(f, notes, reading) {
+  const num = v => isFinite(+v) ? +v : NaN;
+  const nodes = (Array.isArray(f.nodes) ? f.nodes : []).slice(0, 400).filter(n => Array.isArray(n) && n.length >= 4 && [1, 2, 3].every(k => isFinite(num(n[k])))).map(n => [String(n[0]), num(n[1]), num(n[2]), num(n[3])]);
+  const ids = new Set(nodes.map(n => n[0]));
+  const sec = v => Math.round(Math.min(Math.max(num(v) || 400, 150), 5000) / 50) * 50 / 1000;
+  const members = (Array.isArray(f.members) ? f.members : []).slice(0, 800).filter(m => Array.isArray(m) && ids.has(String(m[0])) && ids.has(String(m[1]))).map((m, k) => ({ id: "M" + (k + 1), i: String(m[0]), j: String(m[1]), role: ["beam", "column"].includes(m[2]) ? m[2] : "auto", b: sec(m[3]), h: sec(m[4] || m[3]) }));
+  if (nodes.length < 2 || !members.length) throw { key: "ai.empty" };
+  const panels = (Array.isArray(f.panels) ? f.panels : []).filter(p => Array.isArray(p) && p.length >= 3 && p.every(k => ids.has(String(k)))).slice(0, 400).map(p => ({ nodes: p.map(String) }));
+  const supports = (Array.isArray(f.supports) ? f.supports : []).filter(s => Array.isArray(s) && ids.has(String(s[0]))).map(s => [String(s[0]), s[1] === "pinned" ? "pinned" : "fixed"]);
+  const b0 = state.base, b = {
+    type: "free", template: null, project: t("ai.freeName"), code: null, model: { nodes, members, panels, supports },
+    sections: b0.sections, slab: { thickness: 0.2 }, omit: [], omit_panels: [], member_overrides: {},
+    loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.0, live_kPa: 3, roof_live_kPa: 1, facade_line_kN_m: 0 }, lateral: Object.assign({}, b0.lateral), aiNotes: notes || []
+  };
+  const scaled = (reading && reading.is_building === false) || scaleChoice() > 1;
+  const sz = sizeRuleFree(b, scaled); b.sizeNote = sz.note; b.assumptions = b.aiNotes.concat([sz.note]);
+  state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
+  $("tplSel").value = "free3d"; writeForm(b); renderTplParams(); runNow();
 }
 function applyFree(o, notes) {
   const c = o || {}, nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v) && v > 0).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
@@ -846,7 +932,8 @@ async function runAI() {
     notes.push(...(Array.isArray(o && o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 10));
     notes.push(t("ai.conf", { c: t("ai.c." + (["low", "medium", "high"].includes(o && o.confidence) ? o.confidence : "none")) }));
     const id = o && TPL.T[o.template] ? o.template : null;
-    if (id) { notes.unshift(t("ai.tplUsed", { n: TPL.NAME[id][LANG] })); applyTemplate(id, o.params || {}, notes); }
+    if (o && o.template === "free3d" && o.free) applyFreeModel(o.free, notes, reading);
+    else if (id) { notes.unshift(t("ai.tplUsed", { n: TPL.NAME[id][LANG] })); applyTemplate(id, o.params || {}, notes); }
     else applyFree((o && (o.custom || o.params)) || o, notes);
     setStatus("aiStatus", "ai.done"); setStep("fe");
   } catch (e) {
@@ -886,7 +973,7 @@ function wire() {
   $("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runAI(); } });
   $("btnAI").addEventListener("click", runAI);
   // choosing a template loads its default parametric model at once; "auto" and "custom" leave the choice to recognition
-  $("tplSel").addEventListener("change", e => { const id = e.target.value; if (id !== "auto" && id !== "custom") applyTemplate(id, {}, []); });
+  $("tplSel").addEventListener("change", e => { const id = e.target.value; if (!["auto", "custom", "free3d"].includes(id)) applyTemplate(id, {}, []); });
   $("tplReset").addEventListener("click", () => { const id = state.base.template; if (id) applyTemplate(id, {}, state.base.aiNotes); });
   $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
   $("btnMic").addEventListener("click", toggleMic);

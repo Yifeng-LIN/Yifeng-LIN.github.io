@@ -262,15 +262,16 @@ button.icon[aria-pressed="true"] { background: var(--bad); color: #fff; border-c
       <h2 id="h-geo"><span class="step">⌗</span><span data-i18n="geo.title"></span> <span class="tag-example" id="exampleTag" data-i18n="geo.example"></span></h2>
       <div class="grid2">
         <div class="field full"><label for="proj" data-i18n="geo.name"></label><input id="proj" type="text"></div>
-        <div class="field full"><label for="spx"><span data-i18n="geo.spx"></span> <span class="unit" data-i18n="geo.unitList"></span></label><input id="spx" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="spy"><span data-i18n="geo.spy"></span> <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="sth"><span data-i18n="geo.sth"></span> <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="omit"><span data-i18n="geo.omit"></span> <span class="unit" data-i18n="geo.omitHint"></span></label><input id="omit" type="text" data-i18n-ph="geo.none"></div>
+        <p class="note full" id="freeInfo" hidden></p>
+        <div class="field full gridonly"><label for="spx"><span data-i18n="geo.spx"></span> <span class="unit" data-i18n="geo.unitList"></span></label><input id="spx" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="spy"><span data-i18n="geo.spy"></span> <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="sth"><span data-i18n="geo.sth"></span> <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="omit"><span data-i18n="geo.omit"></span> <span class="unit" data-i18n="geo.omitHint"></span></label><input id="omit" type="text" data-i18n-ph="geo.none"></div>
       </div>
       <div class="grid3" style="margin-top:8px">
-        <div class="field"><label for="colb"><span data-i18n="geo.col"></span> <span class="unit">b×h mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
-        <div class="field"><label for="bxs"><span data-i18n="geo.bx"></span> <span class="unit">b×h</span></label><input id="bxs" type="text" inputmode="numeric"></div>
-        <div class="field"><label for="bys"><span data-i18n="geo.by"></span> <span class="unit">b×h</span></label><input id="bys" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="colb"><span data-i18n="geo.col"></span> <span class="unit">b×h mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="bxs"><span data-i18n="geo.bx"></span> <span class="unit">b×h</span></label><input id="bxs" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="bys"><span data-i18n="geo.by"></span> <span class="unit">b×h</span></label><input id="bys" type="text" inputmode="numeric"></div>
         <div class="field"><label for="slab"><span data-i18n="geo.slab"></span> <span class="unit">mm</span></label><input id="slab" type="number" step="10" min="80"></div>
         <div class="field"><label for="code" data-i18n="geo.code"></label><select id="code"><option value="EC2">Eurocode 2</option><option value="GB50010">GB 50010</option></select></div>
         <div class="field"><label for="conc" data-i18n="geo.conc"></label><select id="conc"></select></div>
@@ -417,7 +418,7 @@ zh: {
   "ai.kind.photo": "照片", "ai.kind.sketch": "手绘草图", "ai.kind.text": "文字描述", "ai.kind.object": "物体",
   "ai.c.low": "低", "ai.c.medium": "中", "ai.c.high": "高", "ai.c.none": "未给出",
   "ai.e.cancelled": "已停止。", "ai.e.not_granted": "未允许此页面调用 Claude，可手动填写结构参数。", "ai.e.rate_limited": "调用太频繁或已达用量上限，请稍后再试。", "ai.e.image_rejected": "图片无法读取（格式或尺寸），请换一张。",
-  "ai.e.images_unavailable": "此视图不能发送图片给 Claude。", "ai.e.invalid_json": "返回格式有误，请再点一次。", "ai.e.refused": "请求被拒绝，请换一种描述。", "ai.e.session_expired": "登录已过期，请重新登录。", "lg.thin": "箍筋每 {k} 道显示 1 道（数据完整）", "ai.e.other": "生成失败，请重试。",
+  "ai.e.images_unavailable": "此视图不能发送图片给 Claude。", "ai.e.invalid_json": "返回格式有误，请再点一次。", "ai.e.refused": "请求被拒绝，请换一种描述。", "ai.e.session_expired": "登录已过期，请重新登录。", "lg.thin": "箍筋每 {k} 道显示 1 道（数据完整）", "kind.beam": "梁", "kind.strut": "压弯杆（拱肋 / 斜杆）", "pp.inputFree": "指纹 {h} · 自由三维 {n} 节点 · {m} 杆件", "geo.freeInfo": "自由三维模型：{n} 个节点、{m} 根杆件、{p} 块楼板、{s} 个支座。几何由模板参数或识别结果决定；下方材料与荷载仍可修改。", "dwg.view.xy": "平面图（XY，杆件轴线）", "dwg.view.xz": "立面图（XZ）", "dwg.view.yz": "立面图（YZ）", "ai.e.other": "生成失败，请重试。",
   "in.tpl": "工程类型模板（选中即生成参数化模型）", "tpl.title": "模板参数", "tpl.reset": "恢复模板默认值", "rd.title": "识读结果（第 ① 步）", "rd.cands": "候选类型", "rd.texts": "图上文字 / 标注", "rd.dims": "尺寸", "rd.feats": "可见构件与特征", "rd.src.written": "图上标注", "rd.src.measured": "量取", "rd.src.estimated": "估计", "ai.read": "① Claude 正在识读图纸 / 照片：抄录轴号、尺寸、标高，统计层数与跨数…", "ai.readP": "① 识读中… 已写 {n} 字", "ai.map": "② 正在匹配工程模板并填写参数…", "ai.mapP": "② 匹配中… 已写 {n} 字", "ai.tplUsed": "采用模板：{n}", "ai.freeName": "自由识别模型", "ai.real": "，原尺寸约 {s} m", "ai.kind.drawing": "施工图", "size.note": "最长方向总尺寸 {l} m（规则：≥ 10 m）", "size.scaled": "；已按比例放大 ×{k} 并取整到米", "pp.size": "最长 {l} m（≥ 10 m）",
   "v.hint": "单指拖动旋转 · 双指拖动平移、捏合缩放 · 触控板双指滑动平移 · Shift/右键平移", "pp.details": "流程校核记录（确定性：相同输入 → 相同指纹）", "pp.s.input": "输入规整", "pp.s.model": "建模", "pp.s.fe": "有限元", "pp.s.design": "截面设计", "pp.s.detail": "钢筋构造", "pp.s.export": "出图", "pp.input": "指纹 {h} · {x}×{y} 跨 · {z} 层", "pp.model": "{n} 节点 · {m} 构件 · 忽略悬空 {d}", "pp.fe": "{c} 个工况平衡残差 ≤ {r}", "pp.resid": "残差", "pp.design": "{n} 构件 · {f} 个不满足", "pp.detail": "{b} 根钢筋 · {c} 项构造检查 · {f} 项不满足", "pp.export": "结果指纹 {h}", "pp.determ": "输入指纹 {a} → 结果指纹 {b}。所有步骤不含随机性，同一输入必得同一结果。", "sub.checks": "构造检查", "sub.bbs": "钢筋表 BBS", "dt.title": "钢筋构造检查", "dt.item": "检查项", "dt.ref": "规范条文", "dt.req": "要求", "dt.prov": "实际", "dt.res": "结果", "dt.cont": "连续通过", "dt.bbsMember": "{m} 钢筋表（每构件）", "dt.summary": "共 {n} 项构造检查，{f} 项不满足；{b} 根钢筋，约 {kg} kg。", "dt.count": "检查数", "dt.fails": "不满足", "dt.failList": "不满足项", "dt.method": "流程：设计配筋 → 按规范生成弯弧内直径、135° 箍筋弯钩、端支座锚固（直锚或 90° 弯锚）、柱筋搭接与顶层弯折 → 逐项检查 → 钢筋表。所有钢筋形状由规则计算得到，不是手绘。", "dt.end": "{e} 端", "dt.tail": "弯后直段 {t} mm", "dt.nct": "加拉筋 {n} 道", "dk.cover": "保护层厚度", "dk.clearBot": "下部钢筋净距", "dk.clearTop": "上部钢筋净距", "dk.stirMandrel": "箍筋弯弧内直径（≥ 纵筋直径）", "dk.hook": "箍筋 135° 弯钩平直段", "dk.anchInt": "中间支座：钢筋连续通过", "dk.anchStraight": "端支座直锚长度", "dk.anchHookEC": "端支座弯锚：锚固长度 lbd（α1=0.7）", "dk.anchHookGB": "端支座弯锚：水平段 ≥ 0.4 labE，弯后 15d", "dk.botAnch": "下部钢筋端支座锚固", "dk.clearCol": "柱纵筋净距", "dk.restrain": "纵筋约束（距箍筋/拉筋拐角距离）", "dk.lap": "柱纵筋搭接长度", "dk.colTop": "顶层柱纵筋弯折 12d", "dk.barMandrel": "纵筋弯弧内直径", "role.bottom": "下部纵筋", "role.top_cont": "上部通长筋", "role.top_i": "左支座负筋", "role.top_j": "右支座负筋", "role.stirrup": "箍筋", "role.col_long": "柱纵筋", "role.tie": "柱箍筋", "role.crosstie": "拉筋", "shape.00": "直筋", "shape.11": "单端 90° 弯", "shape.21": "两端 90° 弯", "shape.12": "弯脚 + 搭接弯折", "shape.51": "封闭箍 135° 弯钩", "shape.99": "单肢拉筋 135°", "bbs.bar": "钢筋编号", "bbs.role": "类型", "bbs.shape": "形状", "bbs.len": "下料长度 mm", "bbs.nPer": "每构件根数", "bbs.members": "构件数", "bbs.total": "合计", "bbs.title": "钢筋下料表（BBS）", "bbs.note": "下料长度为钢筋中心线长度（含弯弧），按 5 mm 取整；重量按 0.00617·d² kg/m。形状代号为本工具定义。", "bbs.note2": "下料长度 = 中心线长度（含弯弧）；重量 0.00617 d² kg/m", "an.M": "弯矩 M", "an.V": "剪力 V", "an.N": "轴力 N", "an.D": "总位移 USUM", "an.unit": "单位", "an.comp": "受压为正", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "净跨"
 },
@@ -478,7 +479,7 @@ en: {
   "ai.kind.photo": "photo", "ai.kind.sketch": "hand sketch", "ai.kind.text": "text description", "ai.kind.object": "object",
   "ai.c.low": "low", "ai.c.medium": "medium", "ai.c.high": "high", "ai.c.none": "not given",
   "ai.e.cancelled": "Stopped.", "ai.e.not_granted": "This page was not allowed to use Claude. Fill in the structure manually.", "ai.e.rate_limited": "Too many requests or usage limit reached. Try again later.", "ai.e.image_rejected": "The image could not be read (format or size). Try another one.",
-  "ai.e.images_unavailable": "This view cannot send images to Claude.", "ai.e.invalid_json": "The answer was not in the expected format. Press the button again.", "ai.e.refused": "The request was declined. Describe it differently.", "ai.e.session_expired": "Your session expired. Sign in again.", "lg.thin": "showing 1 in {k} links (data complete)", "ai.e.other": "Something went wrong. Try again.",
+  "ai.e.images_unavailable": "This view cannot send images to Claude.", "ai.e.invalid_json": "The answer was not in the expected format. Press the button again.", "ai.e.refused": "The request was declined. Describe it differently.", "ai.e.session_expired": "Your session expired. Sign in again.", "lg.thin": "showing 1 in {k} links (data complete)", "kind.beam": "Beam", "kind.strut": "Beam-column (arch rib / inclined)", "pp.inputFree": "hash {h} · free 3D {n} nodes · {m} members", "geo.freeInfo": "Free 3D model: {n} nodes, {m} members, {p} slab panels, {s} supports. The geometry comes from the template parameters or the recognition; materials and loads below can still be changed.", "dwg.view.xy": "PLAN (XY, member axes)", "dwg.view.xz": "ELEVATION (XZ)", "dwg.view.yz": "ELEVATION (YZ)", "ai.e.other": "Something went wrong. Try again.",
   "in.tpl": "Structure type template (choosing one builds its parametric model)", "tpl.title": "Template parameters", "tpl.reset": "Restore template defaults", "rd.title": "Reading result (step ①)", "rd.cands": "Candidate types", "rd.texts": "Text and labels on the image", "rd.dims": "Dimensions", "rd.feats": "Visible components and features", "rd.src.written": "written", "rd.src.measured": "measured", "rd.src.estimated": "estimated", "ai.read": "① Claude is reading the drawing or photo: copying axis labels, dimensions and levels, counting storeys and bays…", "ai.readP": "① Reading… {n} characters so far", "ai.map": "② Matching a structure template and filling its parameters…", "ai.mapP": "② Matching… {n} characters so far", "ai.tplUsed": "Template used: {n}", "ai.freeName": "Free-form model", "ai.real": ", about {s} m in reality", "ai.kind.drawing": "drawing", "size.note": "Longest overall dimension {l} m (rule: ≥ 10 m)", "size.scaled": "; scaled ×{k} and rounded to whole metres", "pp.size": "longest {l} m (≥ 10 m)",
   "v.hint": "Drag to rotate · two fingers to pan, pinch to zoom · trackpad two-finger scroll pans · Shift/right-drag pans", "pp.details": "Pipeline check log (deterministic: same input → same fingerprint)", "pp.s.input": "Input", "pp.s.model": "Model", "pp.s.fe": "FE analysis", "pp.s.design": "Section design", "pp.s.detail": "Detailing", "pp.s.export": "Drawings", "pp.input": "hash {h} · {x}×{y} bays · {z} storeys", "pp.model": "{n} nodes · {m} members · {d} floating ignored", "pp.fe": "{c} cases, equilibrium residual ≤ {r}", "pp.resid": "residual", "pp.design": "{n} members · {f} fail", "pp.detail": "{b} bars · {c} detailing checks · {f} fail", "pp.export": "result hash {h}", "pp.determ": "Input hash {a} → result hash {b}. No step is random, so the same input always gives the same result.", "sub.checks": "Detailing checks", "sub.bbs": "Bar schedule", "dt.title": "Detailing checks", "dt.item": "Check", "dt.ref": "Clause", "dt.req": "Required", "dt.prov": "Provided", "dt.res": "Result", "dt.cont": "continuous", "dt.bbsMember": "{m} bar schedule (per member)", "dt.summary": "{n} detailing checks, {f} failing; {b} bars, about {kg} kg.", "dt.count": "Checks", "dt.fails": "Failing", "dt.failList": "Failing checks", "dt.method": "Process: designed reinforcement → code rules for mandrel diameters, 135° link hooks, end anchorage (straight or 90° bend), column laps and top bends → item-by-item checks → bar schedule. Every bar shape is computed from rules, not drawn by hand.", "dt.end": "end {e}", "dt.tail": "tail {t} mm", "dt.nct": "{n} crossties added", "dk.cover": "Concrete cover", "dk.clearBot": "Clear spacing, bottom bars", "dk.clearTop": "Clear spacing, top bars", "dk.stirMandrel": "Link mandrel diameter (≥ main bar)", "dk.hook": "Link 135° hook extension", "dk.anchInt": "Interior support: bars continuous", "dk.anchStraight": "End support: straight anchorage", "dk.anchHookEC": "End support, bent: lbd (α1 = 0.7)", "dk.anchHookGB": "End support, bent: horizontal ≥ 0.4 labE, tail 15d", "dk.botAnch": "Bottom bars at end support", "dk.clearCol": "Clear spacing, column bars", "dk.restrain": "Bar restraint (distance to a tie corner)", "dk.lap": "Column lap length", "dk.colTop": "Top-storey column bend 12d", "dk.barMandrel": "Main bar mandrel diameter", "role.bottom": "Bottom bars", "role.top_cont": "Top continuous", "role.top_i": "Top, left support", "role.top_j": "Top, right support", "role.stirrup": "Links", "role.col_long": "Column bars", "role.tie": "Column ties", "role.crosstie": "Crossties", "shape.00": "straight", "shape.11": "one 90° bend", "shape.21": "two 90° bends", "shape.12": "foot + lap crank", "shape.51": "closed link, 135° hooks", "shape.99": "single-leg tie, 135°", "bbs.bar": "Bar mark", "bbs.role": "Type", "bbs.shape": "Shape", "bbs.len": "Cut length mm", "bbs.nPer": "No. per member", "bbs.members": "Members", "bbs.total": "Total", "bbs.title": "BAR BENDING SCHEDULE", "bbs.note": "Cut length is the bar centre-line length including bends, rounded to 5 mm; mass 0.00617·d² kg/m. Shape codes are defined by this tool.", "bbs.note2": "Cut length = centre-line length incl. bends; mass 0.00617 d² kg/m", "an.M": "Bending moment M", "an.V": "Shear force V", "an.N": "Axial force N", "an.D": "Total displacement USUM", "an.unit": "unit", "an.comp": "compression +", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "clear span"
 },
@@ -539,7 +540,7 @@ fr: {
   "ai.kind.photo": "photo", "ai.kind.sketch": "croquis à main levée", "ai.kind.text": "description écrite", "ai.kind.object": "objet",
   "ai.c.low": "faible", "ai.c.medium": "moyenne", "ai.c.high": "élevée", "ai.c.none": "non indiquée",
   "ai.e.cancelled": "Arrêté.", "ai.e.not_granted": "Cette page n’a pas été autorisée à utiliser Claude. Remplissez la structure à la main.", "ai.e.rate_limited": "Trop de requêtes ou limite d’utilisation atteinte. Réessayez plus tard.", "ai.e.image_rejected": "Image illisible (format ou taille). Essayez-en une autre.",
-  "ai.e.images_unavailable": "Cette vue ne peut pas envoyer d’images à Claude.", "ai.e.invalid_json": "La réponse n’avait pas le format attendu. Cliquez à nouveau.", "ai.e.refused": "La demande a été refusée. Formulez-la autrement.", "ai.e.session_expired": "Session expirée. Reconnectez-vous.", "lg.thin": "1 cadre sur {k} affiché (données complètes)", "ai.e.other": "Une erreur s’est produite. Réessayez.",
+  "ai.e.images_unavailable": "Cette vue ne peut pas envoyer d’images à Claude.", "ai.e.invalid_json": "La réponse n’avait pas le format attendu. Cliquez à nouveau.", "ai.e.refused": "La demande a été refusée. Formulez-la autrement.", "ai.e.session_expired": "Session expirée. Reconnectez-vous.", "lg.thin": "1 cadre sur {k} affiché (données complètes)", "kind.beam": "Poutre", "kind.strut": "Barre comprimée-fléchie (arc / inclinée)", "pp.inputFree": "empreinte {h} · 3D libre {n} nœuds · {m} barres", "geo.freeInfo": "Modèle 3D libre : {n} nœuds, {m} barres, {p} panneaux de dalle, {s} appuis. La géométrie vient des paramètres du modèle ou de la reconnaissance ; matériaux et charges restent modifiables.", "dwg.view.xy": "VUE EN PLAN (XY, axes des barres)", "dwg.view.xz": "ÉLÉVATION (XZ)", "dwg.view.yz": "ÉLÉVATION (YZ)", "ai.e.other": "Une erreur s’est produite. Réessayez.",
   "in.tpl": "Modèle de type d’ouvrage (le choisir crée son modèle paramétrique)", "tpl.title": "Paramètres du modèle", "tpl.reset": "Rétablir les valeurs par défaut", "rd.title": "Résultat de la lecture (étape ①)", "rd.cands": "Types candidats", "rd.texts": "Textes et annotations", "rd.dims": "Dimensions", "rd.feats": "Éléments et caractéristiques visibles", "rd.src.written": "cotée", "rd.src.measured": "mesurée", "rd.src.estimated": "estimée", "ai.read": "① Claude lit le plan ou la photo : relevé des files, cotes et niveaux, comptage des étages et travées…", "ai.readP": "① Lecture… {n} caractères", "ai.map": "② Choix du modèle d’ouvrage et de ses paramètres…", "ai.mapP": "② Correspondance… {n} caractères", "ai.tplUsed": "Modèle utilisé : {n}", "ai.freeName": "Modèle libre", "ai.real": ", environ {s} m en réalité", "ai.kind.drawing": "plan", "size.note": "Plus grande dimension hors tout {l} m (règle : ≥ 10 m)", "size.scaled": " ; mis à l’échelle ×{k} et arrondi au mètre", "pp.size": "plus grande {l} m (≥ 10 m)",
   "v.hint": "Glisser pour tourner · deux doigts pour déplacer, pincer pour zoomer · défilement à deux doigts sur pavé tactile pour déplacer · Maj/clic droit pour déplacer", "pp.details": "Journal de contrôle de la chaîne (déterministe : même entrée → même empreinte)", "pp.s.input": "Saisie", "pp.s.model": "Modèle", "pp.s.fe": "Calcul EF", "pp.s.design": "Dimensionnement", "pp.s.detail": "Ferraillage détaillé", "pp.s.export": "Plans", "pp.input": "empreinte {h} · {x}×{y} travées · {z} niveaux", "pp.model": "{n} nœuds · {m} éléments · {d} isolés ignorés", "pp.fe": "{c} cas, résidu d’équilibre ≤ {r}", "pp.resid": "résidu", "pp.design": "{n} éléments · {f} non vérifiés", "pp.detail": "{b} barres · {c} contrôles · {f} non vérifiés", "pp.export": "empreinte du résultat {h}", "pp.determ": "Empreinte d’entrée {a} → empreinte du résultat {b}. Aucune étape n’est aléatoire : la même entrée donne toujours le même résultat.", "sub.checks": "Contrôles de ferraillage", "sub.bbs": "Nomenclature des aciers", "dt.title": "Contrôles de ferraillage", "dt.item": "Contrôle", "dt.ref": "Article", "dt.req": "Requis", "dt.prov": "Disposé", "dt.res": "Résultat", "dt.cont": "continu", "dt.bbsMember": "Nomenclature {m} (par élément)", "dt.summary": "{n} contrôles de ferraillage, {f} non vérifiés ; {b} barres, environ {kg} kg.", "dt.count": "Contrôles", "dt.fails": "Non vérifiés", "dt.failList": "Contrôles non vérifiés", "dt.method": "Chaîne : ferraillage dimensionné → règles normatives pour les diamètres de mandrin, crochets de cadres à 135°, ancrages d’extrémité (droit ou coude à 90°), recouvrements et retours en tête de poteau → contrôles point par point → nomenclature. Chaque forme de barre est calculée par des règles, pas dessinée à la main.", "dt.end": "extrémité {e}", "dt.tail": "retour {t} mm", "dt.nct": "{n} épingles ajoutées", "dk.cover": "Enrobage", "dk.clearBot": "Espacement libre, aciers inférieurs", "dk.clearTop": "Espacement libre, aciers supérieurs", "dk.stirMandrel": "Mandrin des cadres (≥ barre principale)", "dk.hook": "Retour des crochets de cadres à 135°", "dk.anchInt": "Appui intermédiaire : barres continues", "dk.anchStraight": "Appui de rive : ancrage droit", "dk.anchHookEC": "Appui de rive, coudé : lbd (α1 = 0,7)", "dk.anchHookGB": "Appui de rive, coudé : horizontal ≥ 0,4 labE, retour 15d", "dk.botAnch": "Aciers inférieurs sur appui de rive", "dk.clearCol": "Espacement libre, aciers de poteau", "dk.restrain": "Maintien des barres (distance à un angle de cadre)", "dk.lap": "Longueur de recouvrement des poteaux", "dk.colTop": "Retour en tête de poteau 12d", "dk.barMandrel": "Mandrin des barres principales", "role.bottom": "Aciers inférieurs", "role.top_cont": "Aciers supérieurs filants", "role.top_i": "Chapeaux, appui gauche", "role.top_j": "Chapeaux, appui droit", "role.stirrup": "Cadres", "role.col_long": "Aciers de poteau", "role.tie": "Cadres de poteau", "role.crosstie": "Épingles", "shape.00": "droite", "shape.11": "un coude à 90°", "shape.21": "deux coudes à 90°", "shape.12": "pied + baïonnette", "shape.51": "cadre fermé, crochets 135°", "shape.99": "épingle, 135°", "bbs.bar": "Repère barre", "bbs.role": "Type", "bbs.shape": "Forme", "bbs.len": "Longueur de coupe mm", "bbs.nPer": "Nb par élément", "bbs.members": "Éléments", "bbs.total": "Total", "bbs.title": "NOMENCLATURE DES ACIERS (FAÇONNAGE)", "bbs.note": "Longueur de coupe = longueur de la fibre moyenne, coudes compris, arrondie à 5 mm ; masse 0,00617·d² kg/m. Les codes de forme sont propres à cet outil.", "bbs.note2": "Longueur de coupe = fibre moyenne coudes compris ; masse 0,00617 d² kg/m", "an.M": "Moment fléchissant M", "an.V": "Effort tranchant V", "an.N": "Effort normal N", "an.D": "Déplacement total USUM", "an.unit": "unité", "an.comp": "compression +", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "portée libre"
 }
@@ -565,6 +566,20 @@ const TPL = (() => {
     live: { zh: "活载 / 设备 / 交通荷载（kPa）", en: "Imposed / equipment / traffic load (kPa)", fr: "Charge d’exploitation / équipements / trafic (kPa)" },
     facade: { zh: "周边线荷载（kN/m）", en: "Edge line load (kN/m)", fr: "Charge linéique de rive (kN/m)" },
     ag: { zh: "设计地震加速度 ag/g", en: "Design ground acceleration ag/g", fr: "Accélération de calcul ag/g" },
+    span: { zh: "主跨（m）", en: "Main span (m)", fr: "Portée principale (m)" },
+    rise: { zh: "矢高（m）", en: "Rise (m)", fr: "Flèche (m)" },
+    width: { zh: "宽度 / 肋间距（m）", en: "Width / rib spacing (m)", fr: "Largeur / entraxe (m)" },
+    deck_h: { zh: "桥面高度（m，自拱脚起）", en: "Deck level above springing (m)", fr: "Niveau du tablier (m)" },
+    n_div: { zh: "分段数", en: "Number of panels", fr: "Nombre de panneaux" },
+    side_span: { zh: "边跨（m）", en: "Side span (m)", fr: "Travée de rive (m)" },
+    leg_proj: { zh: "斜腿水平投影（m）", en: "Leg horizontal projection (m)", fr: "Projection horizontale des béquilles (m)" },
+    radii: { zh: "环半径（m，由内向外）", en: "Ring radii (m, inside out)", fr: "Rayons des anneaux (m)" },
+    n_radial: { zh: "径向分格数", en: "Number of radial lines", fr: "Nombre de files radiales" },
+    radius: { zh: "半径（m）", en: "Radius (m)", fr: "Rayon (m)" },
+    wall_h: { zh: "筒壁高度（m）", en: "Wall height (m)", fr: "Hauteur du fût (m)" },
+    n_rings: { zh: "穹顶环数", en: "Number of dome rings", fr: "Nombre d’anneaux de coupole" },
+    arch: { zh: "拱肋 / 经向肋 b×h（mm）", en: "Arch rib / meridian rib b×h (mm)", fr: "Arc / nervure b×h (mm)" },
+    leg: { zh: "斜腿 b×h（mm）", en: "Inclined leg b×h (mm)", fr: "Béquille b×h (mm)" },
   };
   const NAME = {
     auto: { zh: "自动识别", en: "Detect automatically", fr: "Détection automatique" },
@@ -577,6 +592,11 @@ const TPL = (() => {
     viaduct: { zh: "城市高架 / 轨道交通高架", en: "Urban / rail viaduct", fr: "Viaduc urbain / ferroviaire" },
     substation: { zh: "变电站主控楼", en: "Substation control building", fr: "Bâtiment de commande de poste électrique" },
     industrial: { zh: "单层工业厂房 / 仓库", en: "Single-storey industrial hall", fr: "Halle industrielle de plain-pied" },
+    arch_bridge: { zh: "上承式拱桥（自由三维）", en: "Deck arch bridge (free 3D)", fr: "Pont en arc à tablier supérieur (3D libre)" },
+    rigid_frame_bridge: { zh: "斜腿刚构桥（自由三维）", en: "Slant-legged rigid frame bridge (free 3D)", fr: "Pont à béquilles (3D libre)" },
+    radial_building: { zh: "圆形放射框架（自由三维）", en: "Circular radial frame (free 3D)", fr: "Ossature circulaire rayonnante (3D libre)" },
+    ribbed_dome: { zh: "肋形穹顶 / 筒壁（自由三维）", en: "Ribbed dome on a cylindrical wall (free 3D)", fr: "Coupole nervurée sur fût (3D libre)" },
+    free3d: { zh: "自由三维识别（任意杆件）", en: "Free 3D recognition (any members)", fr: "Reconnaissance 3D libre (barres quelconques)" },
     custom: { zh: "自由识别（其他物体 / 草图）", en: "Free-form (other objects / sketches)", fr: "Forme libre (autres objets / croquis)" },
   };
   const GROUP = { energy: { zh: "能源与核电", en: "Energy & nuclear", fr: "Énergie et nucléaire" }, transport: { zh: "桥梁与交通", en: "Bridges & transport", fr: "Ponts et transports" }, bldg: { zh: "建筑", en: "Buildings", fr: "Bâtiments" }, other: { zh: "其他", en: "Other", fr: "Autre" } };
@@ -621,7 +641,89 @@ const TPL = (() => {
       params: { spans_x: [7.5, 7.5, 7.5, 7.5, 7.5, 7.5, 7.5, 7.5], spans_y: [24], heights: [12], col: [600, 900], beam_x: [400, 800], beam_y: [600, 2000], slab: 120, live: 0.7, facade: 5, ag: 0.10 },
       notes: { zh: ["大跨屋面按混凝土梁近似（实际多为预应力梁或钢屋架）；吊车荷载未建模"], en: ["Large roof span approximated by RC beams (often prestressed or steel in practice); crane loads not modelled"], fr: ["Grande portée de toiture approchée par des poutres BA (souvent précontraintes ou métalliques) ; pont roulant non modélisé"] } },
   };
-  const ORDER = [["energy", ["thermal_main", "nuclear_ci", "nuclear_aux", "hydro", "substation"]], ["transport", ["bridge", "viaduct"]], ["bldg", ["building", "industrial"]], ["other", ["custom"]]];
+  // ---- free 3D templates: build(p) -> { nodes, members, panels, supports }
+  const mm2m = a => ({ b: a[0] / 1000, h: a[1] / 1000 });
+  function FreeModel() { this.nodes = []; this.members = []; this.panels = []; this.supports = []; this.ix = {}; }
+  FreeModel.prototype.node = function (x, y, z) { const k = [x, y, z].map(v => Math.round(v * 1000) / 1000).join(","); if (!this.ix[k]) { this.ix[k] = "N" + (this.nodes.length + 1); this.nodes.push([this.ix[k], +x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]); } return this.ix[k]; };
+  FreeModel.prototype.mem = function (i, j, sec, role) { if (i !== j) this.members.push({ id: "M" + (this.members.length + 1), i, j, b: sec.b, h: sec.h, role: role || "auto" }); };
+  const FREE = {
+    arch_bridge: { group: "transport",
+      cues: "deck arch bridge: a curved concrete arch springing from the valley sides carries the deck through spandrel columns; open spandrels; arch rise 1/4-1/8 of the span",
+      params: { span: 60, rise: 12, width: 10, deck_h: 15, n_div: 12, arch: [1200, 1800], col: [800, 800], beam_x: [1000, 1500], beam_y: [800, 1200], slab: 300, live: 9, facade: 3, ag: 0.15 },
+      build(p) {
+        const F = new FreeModel(), n = p.n_div, L = p.span, f = p.rise, H = Math.max(p.deck_h, f + 1.5), ys = [0, p.width];
+        const z = x => 4 * f * x * (L - x) / (L * L);
+        const A = ys.map(y => Array.from({ length: n + 1 }, (_, k) => F.node(k * L / n, y, z(k * L / n))));
+        const Dk = ys.map(y => Array.from({ length: n + 1 }, (_, k) => H - z(k * L / n) < 0.8 ? null : F.node(k * L / n, y, H)));
+        ys.forEach((y, s) => {
+          for (let k = 0; k < n; k++) F.mem(A[s][k], A[s][k + 1], mm2m(p.arch), "beam");
+          for (let k = 0; k <= n; k++) { if (Dk[s][k]) F.mem(A[s][k], Dk[s][k], mm2m(p.col), "column"); else Dk[s][k] = A[s][k]; }
+          for (let k = 0; k < n; k++) F.mem(Dk[s][k], Dk[s][k + 1], mm2m(p.beam_x), "beam");
+        });
+        for (let k = 0; k <= n; k++) { F.mem(Dk[0][k], Dk[1][k], mm2m(p.beam_y), "beam"); if (k % 3 === 0 && k > 0 && k < n) F.mem(A[0][k], A[1][k], mm2m(p.beam_y), "beam"); }
+        for (let k = 0; k < n; k++) F.panels.push({ nodes: [Dk[0][k], Dk[0][k + 1], Dk[1][k + 1], Dk[1][k]], t: p.slab / 1000 });
+        for (const s of [0, 1]) for (const k of [0, n]) F.supports.push([A[s][k], "fixed"]);
+        return F;
+      },
+      notes: { zh: ["拱肋按抛物线离散为直杆，立柱、纵梁、横梁与拱肋固结；拱脚固接", "交通荷载按均布近似；拱的面内屈曲与施工阶段未计算"], en: ["Parabolic arch ribs discretised into straight members; columns, girders and cross beams rigidly connected; fixed springings", "Traffic as a UDL; in-plane arch buckling and construction stages not checked"], fr: ["Arcs paraboliques discrétisés en barres droites ; montants, poutres et entretoises encastrés ; naissances encastrées", "Trafic en charge répartie ; flambement de l’arc et phasage non vérifiés"] } },
+    rigid_frame_bridge: { group: "transport",
+      cues: "slant-legged rigid frame bridge: two inclined legs rise from the valley sides to the deck, forming a trapezoid with the deck girder; abutments at both deck ends",
+      params: { span: 50, leg_proj: 10, deck_h: 12, side_span: 15, width: 10, n_div: 10, leg: [1400, 1400], beam_x: [1200, 1800], beam_y: [900, 1200], slab: 300, live: 9, facade: 3, ag: 0.15 },
+      build(p) {
+        const F = new FreeModel(), L = p.span, a = Math.min(p.leg_proj, L / 2 - 2), H = p.deck_h, ys = [0, p.width];
+        const xsD = [...new Set([-p.side_span, 0, a, L - a, L, L + p.side_span].concat(Array.from({ length: p.n_div + 1 }, (_, k) => a + k * (L - 2 * a) / p.n_div)).map(v => +v.toFixed(3)))].filter(x => x >= -p.side_span && x <= L + p.side_span).sort((u, v) => u - v);
+        const D = ys.map(y => xsD.map(x => F.node(x, y, H)));
+        ys.forEach((y, s) => {
+          for (let k = 0; k < xsD.length - 1; k++) F.mem(D[s][k], D[s][k + 1], mm2m(p.beam_x), "beam");
+          for (const [xf, xt] of [[0, a], [L, L - a]]) { const foot = F.node(xf, y, 0); F.mem(foot, D[s][xsD.indexOf(+xt.toFixed(3))], mm2m(p.leg), "column"); F.supports.push([foot, "fixed"]); }
+          F.supports.push([D[s][0], "pinned"], [D[s][xsD.length - 1], "pinned"]);
+        });
+        xsD.forEach((x, k) => F.mem(D[0][k], D[1][k], mm2m(p.beam_y), "beam"));
+        for (let k = 0; k < xsD.length - 1; k++) F.panels.push({ nodes: [D[0][k], D[0][k + 1], D[1][k + 1], D[1][k]], t: p.slab / 1000 });
+        return F;
+      },
+      notes: { zh: ["斜腿与主梁固结，腿脚固接；两端桥台按铰支（支座）", "交通荷载按均布近似"], en: ["Legs rigidly connected to the girders, fixed feet; abutments as pinned bearings", "Traffic as a UDL"], fr: ["Béquilles encastrées dans les poutres, pieds encastrés ; culées sur appuis articulés", "Trafic en charge répartie"] } },
+    radial_building: { group: "bldg",
+      cues: "round or curved building: circular plan, columns on concentric rings, radial and ring beams, e.g. control towers, round offices, stadium-like plans",
+      params: { radii: [6, 12, 18], n_radial: 16, heights: [4.5, 4, 4, 4], col: [600, 600], beam_x: [350, 700], beam_y: [350, 700], slab: 200, live: 3, facade: 8, ag: 0.10 },
+      build(p) {
+        const F = new FreeModel(), lv = [0]; for (const h of p.heights) lv.push(lv[lv.length - 1] + h);
+        const pt = (r, j, z) => r === 0 ? F.node(0, 0, z) : F.node(r * Math.cos(2 * Math.PI * j / p.n_radial), r * Math.sin(2 * Math.PI * j / p.n_radial), z);
+        const rings = [0, ...p.radii];
+        for (let iz = 1; iz < lv.length; iz++) {
+          for (const r of rings) for (let j = 0; j < (r === 0 ? 1 : p.n_radial); j++) F.mem(pt(r, j, lv[iz - 1]), pt(r, j, lv[iz]), mm2m(p.col), "column");
+          for (let ri = 1; ri < rings.length; ri++) for (let j = 0; j < p.n_radial; j++) {
+            F.mem(pt(rings[ri], j, lv[iz]), pt(rings[ri], (j + 1) % p.n_radial, lv[iz]), mm2m(p.beam_y), "beam");
+            F.mem(pt(rings[ri - 1], j, lv[iz]), pt(rings[ri], j, lv[iz]), mm2m(p.beam_x), "beam");
+            const q = [pt(rings[ri - 1], j, lv[iz]), pt(rings[ri], j, lv[iz]), pt(rings[ri], (j + 1) % p.n_radial, lv[iz]), pt(rings[ri - 1], (j + 1) % p.n_radial, lv[iz])];
+            F.panels.push({ nodes: ri === 1 ? [q[0], q[1], q[2]] : q, t: p.slab / 1000 });
+          }
+        }
+        return F;
+      },
+      notes: { zh: ["环梁按弦线直梁近似；中心为一根核心柱（实际多为筒体）"], en: ["Ring beams approximated by straight chords; the centre is a single core column (often a core wall in practice)"], fr: ["Poutres annulaires approchées par des cordes droites ; le centre est un poteau unique (souvent un noyau en réalité)"] } },
+    ribbed_dome: { group: "energy",
+      cues: "dome on a cylindrical wall: containment-like domed building, tanks, silos, planetarium or large round hall; meridian ribs and rings",
+      params: { radius: 20, wall_h: 12, rise: 10, n_radial: 16, n_rings: 5, col: [1000, 1000], arch: [800, 1200], beam_y: [600, 1000], slab: 300, live: 1, facade: 0, ag: 0.20 },
+      build(p) {
+        const F = new FreeModel(), R = p.radius, n = p.n_radial, m = p.n_rings, f = p.rise, H = p.wall_h;
+        const Rs = (R * R + f * f) / (2 * f), z0 = H - (Rs - f);      // sphere radius and centre height for the cap
+        const pt = (r, j, z) => r < 1e-6 ? F.node(0, 0, z) : F.node(r * Math.cos(2 * Math.PI * j / n), r * Math.sin(2 * Math.PI * j / n), z);
+        const ringR = k => R * (1 - k / m), ringZ = k => { const r = ringR(k); return z0 + Math.sqrt(Math.max(Rs * Rs - r * r, 0)); };
+        for (let j = 0; j < n; j++) {
+          if (H > 0) { const b = pt(R, j, 0); F.mem(b, pt(R, j, H), mm2m(p.col), "column"); F.supports.push([b, "fixed"]); }
+          else F.supports.push([pt(R, j, 0), "fixed"]);
+          for (let k = 0; k < m; k++) F.mem(pt(ringR(k), j, ringZ(k)), pt(ringR(k + 1), j, ringZ(k + 1)), mm2m(p.arch), "beam");
+          for (let k = 0; k < m; k++) F.mem(pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), mm2m(p.beam_y), "beam");
+          for (let k = 0; k < m; k++) { const q = [pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), pt(ringR(k + 1), (j + 1) % n, ringZ(k + 1)), pt(ringR(k + 1), j, ringZ(k + 1))]; F.panels.push({ nodes: k === m - 1 ? [q[0], q[1], q[2]] : q, t: p.slab / 1000 }); }
+        }
+        return F;
+      },
+      notes: { zh: ["壳体按经向肋 + 环梁框架近似，壳厚作为荷载；薄膜作用与预应力未建模", "核安全壳须按核电规范（RCC-CW / ASME III Div.2 / ACI 359）设计，此处仅作方案比选"], en: ["Shell approximated by meridian ribs and ring beams, shell thickness taken as load; membrane action and prestress not modelled", "Containments must be designed to nuclear codes (RCC-CW / ASME III Div.2 / ACI 359); scheme comparison only"], fr: ["Coque approchée par nervures méridiennes et anneaux, épaisseur prise en charge ; effet membranaire et précontrainte non modélisés", "Les enceintes relèvent des codes nucléaires (RCC-CW / ASME III Div.2 / ACI 359) ; comparaison de variantes uniquement"] } },
+  };
+  for (const [k, v] of Object.entries(FREE)) T[k] = Object.assign({ free: true }, v);
+
+  const ORDER = [["energy", ["thermal_main", "nuclear_ci", "nuclear_aux", "hydro", "substation", "ribbed_dome"]], ["transport", ["bridge", "viaduct", "arch_bridge", "rigid_frame_bridge"]], ["bldg", ["building", "industrial", "radial_building"]], ["other", ["free3d", "custom"]]];
   const MAIN = ["thermal_main", "nuclear_ci", "hydro"];   // templates with a large main bay as the first y span
 
   // ---- parse / format helpers ("9*8" means eight 9 m spans)
@@ -635,11 +737,11 @@ const TPL = (() => {
     while (k < a.length) { let j = k; while (j + 1 < a.length && a[j + 1] === a[k]) j++; out.push(j > k ? `${a[k]}*${j - k + 1}` : String(a[k])); k = j + 1; }
     return out.join(", ");
   }
-  const BOUNDS = { spans_x: [1.5, 60, 30], spans_y: [1.5, 60, 12], heights: [2.4, 60, 20], span_main: [6, 60], floors_main: [1, 80, 4], slab: [100, 1200], live: [0, 50], facade: [0, 80], ag: [0, 0.6], col: [200, 4000], beam_x: [200, 4000], beam_y: [200, 4000], beam_main: [200, 5000] };
+  const BOUNDS = { span: [10, 300], rise: [2, 120], width: [3, 60], deck_h: [3, 150], n_div: [4, 40], side_span: [0, 120], leg_proj: [2, 80], radii: [2, 150, 8], n_radial: [6, 48], radius: [5, 150], wall_h: [0, 120], n_rings: [2, 12], arch: [200, 5000], leg: [200, 5000], spans_x: [1.5, 60, 30], spans_y: [1.5, 60, 12], heights: [2.4, 60, 20], span_main: [6, 60], floors_main: [1, 80, 4], slab: [100, 1200], live: [0, 50], facade: [0, 80], ag: [0, 0.6], col: [200, 4000], beam_x: [200, 4000], beam_y: [200, 4000], beam_main: [200, 5000] };
   // clamp one parameter to its schema (deterministic)
   function clampParam(key, v, def) {
     const B = BOUNDS[key]; if (!B) return def;
-    if (Array.isArray(def) && def.length === 2 && ["col", "beam_x", "beam_y", "beam_main"].includes(key)) {
+    if (Array.isArray(def) && def.length === 2 && ["col", "beam_x", "beam_y", "beam_main", "arch", "leg"].includes(key)) {
       const a = Array.isArray(v) ? v : String(v).match(/\d+(?:\.\d+)?/g) || []; if (a.length < 2) return def;
       return [Math.round(Math.min(Math.max(+a[0], B[0]), B[1]) / 50) * 50, Math.round(Math.min(Math.max(+a[1], B[0]), B[1]) / 50) * 50];
     }
@@ -647,7 +749,9 @@ const TPL = (() => {
       const a = (Array.isArray(v) ? v.map(Number) : parseList(v)).filter(x => isFinite(x) && x > 0).map(x => Math.min(Math.max(+(+x).toFixed(2), B[0]), B[1])).slice(0, B[2] || 30);
       return a.length ? a : (key === "floors_main" && (v === "" || (Array.isArray(v) && !v.length)) ? [] : def);
     }
-    return isFinite(+v) && v !== "" && v !== null ? Math.min(Math.max(+v, B[0]), B[1]) : def;
+    if (!(isFinite(+v) && v !== "" && v !== null)) return def;
+    const x = Math.min(Math.max(+v, B[0]), B[1]);
+    return ["n_div", "n_radial", "n_rings"].includes(key) ? Math.round(x) : x;
   }
   function normalise(id, raw) {
     const def = T[id].params, out = {};
@@ -658,6 +762,19 @@ const TPL = (() => {
   // ---- deterministic generator: parameters -> base model
   function generate(id, raw, lang) {
     const t = T[id], p = normalise(id, raw), sec = a => ({ b: a[0] / 1000, h: a[1] / 1000 });
+    if (t.free) {
+      const F = t.build(p), bridge = ["arch_bridge", "rigid_frame_bridge"].includes(id);
+      const summ = { zh: "模板参数", en: "Template parameters", fr: "Paramètres du modèle" }[lang];
+      return {
+        type: "free", template: id, tplParams: p, project: NAME[id][lang], code: null,
+        model: { nodes: F.nodes, members: F.members, panels: F.panels, supports: F.supports },
+        sections: { column: sec(p.col || p.leg || [600, 600]), beam_x: sec(p.beam_x || p.arch || [400, 800]), beam_y: sec(p.beam_y || [400, 800]) },
+        slab: { thickness: p.slab / 1000 }, omit: [], omit_panels: [], member_overrides: {},
+        loads: { finishes_kPa: bridge ? 2.4 : 1.5, roof_finishes_kPa: bridge ? 2.4 : 2.0, live_kPa: p.live, roof_live_kPa: bridge ? p.live : Math.min(p.live, 2.0), facade_line_kN_m: p.facade },
+        lateral: { type: "seismic", ag_g: p.ag, q: bridge || id === "ribbed_dome" ? 1.5 : 3.0, S: 1.2, alpha_max: agToAlpha(p.ag), q_kPa: 0.8, Cf: 1.3 },
+        assumptions: [`${NAME[id][lang]} · ${summ}: ${F.nodes.length} / ${F.members.length}`, ...t.notes[lang]]
+      };
+    }
     const ys = MAIN.includes(id) ? [p.span_main, ...p.spans_y] : p.spans_y.slice();
     const base = {
       template: id, tplParams: p, project: NAME[id][lang],
@@ -683,7 +800,7 @@ const TPL = (() => {
   }
   // catalogue text for the recognition prompts
   function catalogue() {
-    return Object.entries(T).map(([id, t]) => `- ${id}: ${t.cues}. Parameters (default): ${JSON.stringify(t.params)}`).join("\n") + "\n- custom: anything else (furniture, objects, unusual forms); use the free-form grid schema.";
+    return Object.entries(T).map(([id, t]) => `- ${id}${t.free ? " (free 3D)" : ""}: ${t.cues}. Parameters (default): ${JSON.stringify(t.params)}`).join("\n") + "\n- free3d: any other non-orthogonal structure (inclined, curved, towers, irregular plans): give nodes and members directly.\n- custom: furniture, objects or forms that fit an orthogonal grid; use the free-form grid schema.";
   }
   return { T, PL, NAME, GROUP, ORDER, MAIN, generate, normalise, parseList, fmtList, catalogue, clampParam };
 })();
@@ -774,13 +891,107 @@ const RC = (() => {
     return { cfg, xs, ys, zs, members, nodes, dropped, omitPanels };
   }
 
+  // ---------------------------------------------------------------- free 3D model
+  // cfg.type = "free": nodes [[id,x,y,z]], members [{id,i,j,b,h,role}], panels [{nodes:[ids], t?}], supports [[id,"fixed"|"pinned"]]
+  function buildFree(cfg) {
+    const all = {}, members = {}, over = cfg.member_overrides || {}, omit = new Set(cfg.omit || []);
+    for (const [id, x, y, z] of cfg.nodes) all[String(id)] = { key: String(id), idx: [+x, +y, +z], p: [+x, +y, +z] };
+    (cfg.members || []).forEach((mm, k) => {
+      const name = String(mm.id || `M${k + 1}`), a = String(mm.i), b = String(mm.j);
+      if (omit.has(name) || !all[a] || !all[b] || a === b) return;
+      let pi = all[a].p, pj = all[b].p, ni = a, nj = b;
+      const L = Math.hypot(pj[0] - pi[0], pj[1] - pi[1], pj[2] - pi[2]); if (L < 1e-6) return;
+      const steep = Math.abs(pj[2] - pi[2]) / L;
+      const kind = mm.role === "column" ? "column" : mm.role === "beam" ? "beam" : (steep >= 0.7 ? "column" : "beam");
+      if (kind === "column" && pj[2] < pi[2]) { [pi, pj, ni, nj] = [pj, pi, nj, ni]; }   // columns run bottom -> top
+      const o = over[name] || {};
+      members[name] = { name, kind, i: pi.slice(), j: pj.slice(), b: +o.b || +mm.b || 0.4, h: +o.h || +mm.h || 0.6, ni: [ni], nj: [nj], length: L, line: "", level: 0, free: true };
+    });
+    const zmin = Math.min(...Object.values(all).map(n => n.p[2]));
+    const supports = {};
+    if (cfg.supports && cfg.supports.length) for (const [id, ty] of cfg.supports) { if (all[String(id)]) supports[String(id)] = ty === "pinned" ? "pinned" : "fixed"; }
+    else for (const n of Object.values(all)) if (n.p[2] <= zmin + 1e-6) supports[n.key] = "fixed";
+    // keep members connected to a support
+    const adj = new Map(); for (const m of Object.values(members)) for (const [a, b] of [[m.ni[0], m.nj[0]], [m.nj[0], m.ni[0]]]) { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); }
+    const seen = new Set(Object.keys(supports).filter(k => adj.has(k))), st = [...seen];
+    while (st.length) { const k = st.pop(); for (const b of adj.get(k) || []) if (!seen.has(b)) { seen.add(b); st.push(b); } }
+    const dropped = []; for (const m of Object.values(members)) if (!seen.has(m.ni[0])) { dropped.push(m.name); delete members[m.name]; }
+    if (!Object.keys(members).length) throw new Error("No member is connected to a support.");
+    const nodes = {}; for (const m of Object.values(members)) for (const k of [m.ni[0], m.nj[0]]) nodes[k] = all[k];
+    for (const k of Object.keys(supports)) if (!nodes[k]) delete supports[k];
+    // storey-like levels by clustering node heights (5 cm)
+    const zsU = [...new Set(Object.values(nodes).map(n => Math.round(n.p[2] * 20) / 20))].sort((a, b) => a - b);
+    const levelOf = z => { let bi = 0; zsU.forEach((v, i) => { if (Math.abs(v - z) < Math.abs(zsU[bi] - z)) bi = i; }); return bi; };
+    for (const m of Object.values(members)) m.level = Math.max(1, levelOf(Math.max(m.i[2], m.j[2])));
+    const xsA = Object.values(nodes).map(n => n.p[0]), ysA = Object.values(nodes).map(n => n.p[1]);
+    const panels = (cfg.panels || []).filter(pn => Array.isArray(pn.nodes) && pn.nodes.length >= 3 && pn.nodes.every(k => nodes[String(k)])).map(pn => ({ nodes: pn.nodes.map(String), t: +pn.t || +(cfg.slab || {}).thickness || 0.15 }));
+    return { cfg, free: true, xs: [Math.min(...xsA), Math.max(...xsA)], ys: [Math.min(...ysA), Math.max(...ysA)], zs: zsU.length > 1 ? zsU : [zsU[0], zsU[0] + 1], members, nodes, supports, panels, dropped, omitPanels: new Set(), levelOf };
+  }
+  function freeLoads(fr, nodeList, code, gravity, ltype, dirs) {
+    const cfg = fr.cfg, loads = cfg.loads || {}, mload = {}, Wn = {}, Qn = {}, nodalLoads = [];
+    for (const k in fr.nodes) { Wn[k] = 0; Qn[k] = 0; }
+    for (const n in fr.members) mload[n] = { G: { tr: [], ax: 0 }, Q: { tr: [], ax: 0 } };
+    const udl = (m, w, cs) => { // w in kN/m acting in global -Z, split into the local transverse and axial parts
+      const R = localAxes(m), wy = -w * R[1][2], wx = -w * R[0][2];
+      mload[m.name][cs].tr.push([0, m.length, wy, wy]); mload[m.name][cs].ax += wx;
+      (cs === "G" ? Wn : Qn)[m.ni[0]] += w * m.length / 2; (cs === "G" ? Wn : Qn)[m.nj[0]] += w * m.length / 2;
+    };
+    for (const m of Object.values(fr.members)) udl(m, m.b * m.h * GAMMA, "G");
+    const byPair = {}; for (const m of Object.values(fr.members)) byPair[[m.ni[0], m.nj[0]].sort().join("|")] = m;
+    const zTop = fr.zs[fr.zs.length - 1];
+    for (const pn of fr.panels) {
+      const P = pn.nodes.map(k => fr.nodes[k].p);
+      let ax = 0, ay = 0, az = 0; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; ax += (a[1] - b[1]) * (a[2] + b[2]); ay += (a[2] - b[2]) * (a[0] + b[0]); az += (a[0] - b[0]) * (a[1] + b[1]); }
+      const Atrue = Math.hypot(ax, ay, az) / 2, Aproj = Math.abs(az) / 2, roof = Math.max(...P.map(p => p[2])) >= zTop - 0.05;
+      const fin = +(roof ? loads.roof_finishes_kPa : loads.finishes_kPa) || (roof ? 2 : 1.5), live = +(roof ? loads.roof_live_kPa : loads.live_kPa) || (roof ? 1 : 2);
+      const tot = { G: pn.t * GAMMA * Atrue + fin * Aproj, Q: live * Aproj };
+      const edges = P.map((a, k) => [pn.nodes[k], pn.nodes[(k + 1) % P.length], Math.hypot(...a.map((v, i) => P[(k + 1) % P.length][i] - v))]);
+      const per = edges.reduce((s2, e) => s2 + e[2], 0);
+      for (const cs of ["G", "Q"]) for (const [a, b, Le] of edges) {   // panel load to its edges in proportion to edge length
+        const m = byPair[[a, b].sort().join("|")], F = tot[cs] * Le / per;
+        if (m) udl(m, F / m.length, cs);
+        else for (const k of [a, b]) { nodalLoads.push([cs, k, 2, -F / 2]); (cs === "G" ? Wn : Qn)[k] += F / 2; }
+      }
+    }
+    const psi2 = combos(code, gravity, [], ltype).psi2, z0 = fr.zs[0];
+    const levelNodes = {}, levelW = {};
+    for (let iz = 1; iz < fr.zs.length; iz++) { levelNodes[iz] = []; levelW[iz] = 0; }
+    for (const nd of nodeList) { const iz = fr.levelOf(nd.p[2]); if (nd.support || iz < 1) continue; levelNodes[iz].push(nd); levelW[iz] += Wn[nd.key] + psi2 * Qn[nd.key]; }
+    const latCases = [], latForces = {}; let latInfo = null;
+    const lat = cfg.lateral || {}, freeN = nodeList.filter(nd => !nd.support);
+    if (ltype === "seismic") {   // lateral force method on nodal masses: F_i = V W_i z_i / Σ W z
+      const Cs = seismicCs(code, lat), Wt = freeN.reduce((s2, nd) => s2 + Wn[nd.key] + psi2 * Qn[nd.key], 0), V = Cs * Wt;
+      const den = freeN.reduce((s2, nd) => s2 + (Wn[nd.key] + psi2 * Qn[nd.key]) * (nd.p[2] - z0), 0) || 1;
+      for (const d of dirs) {
+        const c = "E" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        for (let iz = 1; iz < fr.zs.length; iz++) latForces[c][iz] = 0;
+        for (const nd of freeN) { const F = V * (Wn[nd.key] + psi2 * Qn[nd.key]) * (nd.p[2] - z0) / den; if (!F) continue; nodalLoads.push([c, nd.key, d === "x" ? 0 : 1, F]); const iz = fr.levelOf(nd.p[2]); if (iz >= 1) latForces[c][iz] += F; }
+      }
+      latInfo = { Cs, W: Wt, V };
+    } else if (ltype === "wind") {
+      const qp = +lat.q_kPa || 0.8, cf = +lat.Cf || 1.3, zs = fr.zs, top = zs.length - 1;
+      for (const d of dirs) {
+        const c = "W" + d.toUpperCase(); latCases.push(c); latForces[c] = {};
+        const width = d === "x" ? fr.ys[1] - fr.ys[0] : fr.xs[1] - fr.xs[0];
+        for (let iz = 1; iz < zs.length; iz++) {
+          const ns = levelNodes[iz]; if (!ns.length) { latForces[c][iz] = 0; continue; }
+          const F = qp * cf * Math.max(width, 1) * ((zs[iz] - zs[iz - 1]) / 2 + (iz < top ? (zs[iz + 1] - zs[iz]) / 2 : 0)); latForces[c][iz] = F;
+          for (const nd of ns) nodalLoads.push([c, nd.key, d === "x" ? 0 : 1, F / ns.length]);
+        }
+      }
+      latInfo = { q_kPa: qp, Cf: cf };
+    }
+    return { mload, levelW, levelNodes, latCases, latForces, latInfo, nodalLoads };
+  }
+
   // ---------------------------------------------------------------- FE
   function localAxes(m) {
     const d = [m.j[0] - m.i[0], m.j[1] - m.i[1], m.j[2] - m.i[2]], L = m.length;
     const ex = d.map(v => v / L);
+    // local y: global X for (near-)vertical members, otherwise the upward direction in the vertical plane of the member
     let ey;
-    if (m.kind === "column") ey = [1, 0, 0];  // local y = global x  -> Mz bends across b (x dim)
-    else ey = [0, 0, 1];                       // beams: local y up
+    if (Math.abs(ex[2]) > 0.999) ey = [1, 0, 0];
+    else { const u = [-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]], l = Math.hypot(...u); ey = u.map(v => v / l); }
     const ez = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
     return [ex, ey, ez];
   }
@@ -887,8 +1098,16 @@ const RC = (() => {
     // DOF numbering: base nodes fixed
     const nodeList = Object.values(fr.nodes).sort((a, b) => (a.idx[2] - b.idx[2]) || (a.idx[1] - b.idx[1]) || (a.idx[0] - b.idx[0]));
     let ndof = 0;
-    for (const nd of nodeList) { nd.fixed = nd.idx[2] === 0; nd.dof = nd.fixed ? null : [0, 1, 2, 3, 4, 5].map(k => ndof + k); if (!nd.fixed) ndof += 6; }
+    // supports: grid models fix the ground level; free models list fixed or pinned nodes
+    for (const nd of nodeList) {
+      const sup = fr.free ? fr.supports[nd.key] : (nd.idx[2] === 0 ? "fixed" : null);
+      nd.support = sup || null; nd.fixed = sup === "fixed";
+      const fix = sup === "fixed" ? [1, 1, 1, 1, 1, 1] : sup === "pinned" ? [1, 1, 1, 0, 0, 0] : [0, 0, 0, 0, 0, 0];
+      nd.dof = fix.map(f => f ? null : ndof++);
+      if (nd.dof.every(v => v === null)) nd.dof = null;
+    }
     const caseNames = ["G", "Q"];
+    if (fr.free) return analyzeRest(fr, opts, { mat, code, gravity, ltype, dirs, E, G, cracked, nodeList, ndof, caseNames, ...freeLoads(fr, nodeList, code, gravity, ltype, dirs) });
     // member load pieces per case
     const mload = {};  // name -> {G:{tr:[],ax:0}, Q:{...}}
     const W = {}, Qlev = {};
@@ -945,12 +1164,18 @@ const RC = (() => {
       }
       latInfo = { q_kPa: qp, Cf: cf };
     }
+    return analyzeRest(fr, opts, { mat, code, gravity, ltype, dirs, E, G, cracked, nodeList, ndof, caseNames, mload, levelW, levelNodes, latCases, latForces, latInfo, nodalLoads: null });
+  }
+  function analyzeRest(fr, opts, ctx) {
+    const { mat, code, gravity, ltype, dirs, E, G, cracked, nodeList, caseNames, mload, levelW, levelNodes, latCases, latForces, latInfo } = ctx;
+    let ndof = ctx.ndof; const nodal = {};
     const allCases = caseNames.concat(latCases);
     for (const c of allCases) nodal[c] = new Float64Array(ndof);
+    if (ctx.nodalLoads) for (const [c, key, k, v] of ctx.nodalLoads) { const nd = fr.nodes[key]; if (nd.dof && nd.dof[k] != null) nodal[c][nd.dof[k]] += v; }
     for (const c of latCases) for (const iz in latForces[c]) {
       const ns = levelNodes[iz]; if (!ns.length) continue;
       const f = latForces[c][iz] / ns.length, k = c.endsWith("X") ? 0 : 1;
-      for (const nd of ns) nodal[c][nd.dof[k]] += f;
+      if (!fr.free) for (const nd of ns) nodal[c][nd.dof[k]] += f;
     }
 
     // assemble
@@ -975,7 +1200,7 @@ const RC = (() => {
       }
       const ni = fr.nodes[m.ni.join("_")], nj = fr.nodes[m.nj.join("_")];
       const map = [];
-      for (const nd of [ni, nj]) for (let k = 0; k < 6; k++) map.push(nd.dof ? nd.dof[k] : -1);
+      for (const nd of [ni, nj]) for (let k = 0; k < 6; k++) map.push(nd.dof && nd.dof[k] != null ? nd.dof[k] : -1);
       for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; for (let b = a; b < 12; b++) { if (map[b] < 0 || kg[a][b] === 0) continue; entries.push([map[a], map[b], kg[a][b]]); bw = Math.max(bw, Math.abs(map[a] - map[b])); } }
       // equivalent nodal loads
       const feq = {};
@@ -999,7 +1224,8 @@ const RC = (() => {
     // equilibrium bookkeeping: support reactions and applied load resultants per case (global x, y, z)
     const reac = {}, applied = {};
     for (const c of allCases) { reac[c] = [0, 0, 0]; applied[c] = [0, 0, 0]; }
-    for (const c of latCases) for (const iz in latForces[c]) if (levelNodes[iz].length) applied[c][c.endsWith("X") ? 0 : 1] += latForces[c][iz];
+    if (fr.free) { for (const [c, , k, v] of ctx.nodalLoads) applied[c][k] += v; }
+    else for (const c of latCases) for (const iz in latForces[c]) if (levelNodes[iz].length) applied[c][c.endsWith("X") ? 0 : 1] += latForces[c][iz];
     for (const m of Object.values(fr.members)) {
       const e = elem[m.name]; caseRes[m.name] = {};
       for (const c of caseNames) {
@@ -1007,14 +1233,15 @@ const RC = (() => {
         for (const [x1, x2, w1, w2] of ml.tr) wy += (w1 + w2) / 2 * (x2 - x1);
         for (let a = 0; a < 3; a++) applied[c][a] += e.R[1][a] * wy + e.R[0][a] * ml.ax * e.L;
       }
-      const fixedI = fr.nodes[m.ni.join("_")].fixed;
+      const supI = !!fr.nodes[m.ni.join("_")].support, supJ = !!fr.nodes[m.nj.join("_")].support;
       for (const c of allCases) {
         const dg = e.map.map(k => k < 0 ? 0 : D[c][k]);
         const dl = new Float64Array(12);
         for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) { let s = 0; for (let q = 0; q < 3; q++) s += e.R[r][q] * dg[b * 3 + q]; dl[b * 3 + r] = s; }
         const f = new Float64Array(12);
         for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
-        if (fixedI) for (let a = 0; a < 3; a++) reac[c][a] += e.R[0][a] * f[0] + e.R[1][a] * f[1] + e.R[2][a] * f[2];
+        if (supI) for (let a = 0; a < 3; a++) reac[c][a] += e.R[0][a] * f[0] + e.R[1][a] * f[1] + e.R[2][a] * f[2];
+        if (supJ) for (let a = 0; a < 3; a++) reac[c][a] += e.R[0][a] * f[6] + e.R[1][a] * f[7] + e.R[2][a] * f[8];
         const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
         const M = [], V = [], N = [], My = [], Vz = [];
         for (let k = 0; k < npt; k++) {
@@ -1034,17 +1261,17 @@ const RC = (() => {
       for (const c in fac) { const a = caseRes[name][c][key]; for (let i = 0; i < a.length; i++) out[i] += fac[c] * a[i]; }
       return out;
     };
+    const zs = fr.zs;
     const res = { members: {}, drift: {}, meta: { code, mat, gravity, lateral: ltype, dirs, combos: cmb.uls, sls: cmb.sls, levelW, latForces, latInfo } };
     for (const m of Object.values(fr.members)) {
       const r = { kind: m.kind, combos: {} };
       for (const [cn, fac] of Object.entries(cmb.uls)) {
         const M = lin(m.name, fac, "M"), V = lin(m.name, fac, "V"), N = lin(m.name, fac, "N");
-        if (m.kind === "column") {
-          const Mz = lin(m.name, fac, "Mz"), My = lin(m.name, fac, "MyE"), Vz = Math.max(...lin(m.name, fac, "Vz").map(Math.abs));
-          r.combos[cn] = { N_max_comp: Math.max(Math.max(...N), 0), N_min_comp: Math.min(...N), M_b: Math.max(...Mz.map(Math.abs)), M_h: Math.max(...My.map(Math.abs)), V: Math.max(Math.max(...V.map(Math.abs)), Vz) };
-        } else {
-          r.combos[cn] = { M_sag: Math.max(Math.max(...M), 0), M_hog_i: Math.max(-M[0], 0), M_hog_j: Math.max(-M[M.length - 1], 0), V: Math.max(...V.map(Math.abs)), diagram: M };
-        }
+        // both sets for every member: beams may be re-designed as columns (inclined, compressed), and vice versa
+        const My = lin(m.name, fac, "My"), Vz = Math.max(...lin(m.name, fac, "Vz").map(Math.abs)), Vy = Math.max(...V.map(Math.abs));
+        const colq = { N_max_comp: Math.max(Math.max(...N), 0), N_min_comp: Math.min(...N), M_b: Math.max(...M.map(Math.abs)), M_h: Math.max(...My.map(Math.abs)), Vcol: Math.max(Vy, Vz) };
+        const beamq = { M_sag: Math.max(Math.max(...M), 0), M_hog_i: Math.max(-M[0], 0), M_hog_j: Math.max(-M[M.length - 1], 0), diagram: M };
+        r.combos[cn] = Object.assign(colq, beamq, { V: m.kind === "column" ? Math.max(Vy, Vz) : Vy });
       }
       res.members[m.name] = r;
     }
@@ -1056,7 +1283,7 @@ const RC = (() => {
       for (let iz = 1; iz < zs.length; iz++) {
         const ns = levelNodes[iz]; let ux = 0, uy = 0;
         if (!ns.length) continue;
-        for (const nd of ns) for (const c in fac) { ux += fac[c] * D[c][nd.dof[0]]; uy += fac[c] * D[c][nd.dof[1]]; }
+        for (const nd of ns) for (const c in fac) { ux += fac[c] * (nd.dof && nd.dof[0] != null ? D[c][nd.dof[0]] : 0); uy += fac[c] * (nd.dof && nd.dof[1] != null ? D[c][nd.dof[1]] : 0); }
         ux /= ns.length; uy /= ns.length;
         const h = zs[iz] - zs[iz - 1];
         rows.push({ level: iz, ux: ux * 1000, uy: uy * 1000, ratio: Math.max(Math.abs(ux - prev[0]), Math.abs(uy - prev[1])) / h });
@@ -1238,9 +1465,13 @@ const RC = (() => {
     const mat = res.meta.mat, design = {};
     for (const m of Object.values(fr.members)) {
       const r = res.members[m.name], cs = Object.entries(r.combos);
-      const base = { name: m.name, kind: m.kind, b: m.b, h: m.h, i: m.i, j: m.j, length: m.length, level: m.level, line: m.line };
+      const base = { name: m.name, kind: m.kind, b: m.b, h: m.h, i: m.i, j: m.j, length: m.length, level: m.level, line: m.line, ni: m.ni.join("_"), nj: m.nj.join("_") };
       let d;
-      if (m.kind === "column") d = designColumn(m, cs.map(([c, v]) => Object.assign({ combo: c }, v)), mat, seismic);
+      if (m.free && m.kind !== "column") {   // inclined / arch members in compression: N-M design instead of flexure only
+        const Nmax = Math.max(...cs.map(([, v]) => v.N_max_comp)), ratio = Nmax * 1e3 / (m.b * m.h * 1e6 * mat.fcd);
+        if (ratio > 0.1) { base.kind = "column"; base.reclass = true; }
+      }
+      if (base.kind === "column") d = designColumn(m, cs.map(([c, v]) => Object.assign({ combo: c }, v, { V: v.Vcol })), mat, seismic);
       else {
         const env = { M_sag: Math.max(...cs.map(([, v]) => v.M_sag)), M_hog_i: Math.max(...cs.map(([, v]) => v.M_hog_i)), M_hog_j: Math.max(...cs.map(([, v]) => v.M_hog_j)), V: Math.max(...cs.map(([, v]) => v.V)), defl_mm: r.defl_mm };
         d = designBeam(m, env, mat, seismic);
@@ -1280,7 +1511,7 @@ const RC = (() => {
     let fr, res, design;
     const iters = opts.autoSize || 0;
     for (let it = 0; it <= iters; it++) {
-      fr = buildFrame(cfg);
+      fr = cfg.type === "free" ? buildFree(cfg) : buildFrame(cfg);
       res = analyze(fr, opts);
       design = designAll(fr, res, opts.lateral === "seismic");
       const fails = Object.values(design).filter(d => !d.ok).length;
@@ -1295,7 +1526,9 @@ const RC = (() => {
     for (const [n, d] of Object.entries(design)) {
       const o = Object.assign({}, d); delete o.name; members[n] = o;
     }
-    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), mat, members };
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), mat, members,
+      type: fr.free ? "free" : "grid", support_nodes: res.nodeList.filter(n => n.support).map(n => n.key),
+      nodes: fr.free ? Object.values(fr.nodes).map(n => [n.key, ...n.p]) : undefined, panels: fr.free ? fr.panels : undefined };
   }
 
   // FNV-1a 32-bit fingerprint of a canonical JSON string (keys sorted) - same input, same hash
@@ -1315,6 +1548,7 @@ const DET = (() => {
   const mul = (p, s) => [p[0] * s, p[1] * s, p[2] * s];
   const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
   const norm = p => { const l = Math.hypot(...p) || 1; return mul(p, 1 / l); };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const DEG = Math.PI / 180;
 
@@ -1400,24 +1634,32 @@ const DET = (() => {
   }
 
   // ------------------------------------------------------------------ helpers on the payload
-  function index(P) {
-    const cols = {};
-    for (const [n, d] of Object.entries(P.members)) if (d.kind === "column") cols[`${Math.round(d.i[0] * 1000)},${Math.round(d.i[1] * 1000)},${d.level}`] = d;
-    const colAt = (pt, lev) => cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev}`] || cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev + 1}`] || null;
-    return { colAt };
+  // member frame: x along the member; y = global X for vertical members, else "up" in the member's vertical plane; z = x × y
+  function frame(d) {
+    const ex = norm(sub(d.j, d.i));
+    const ey = Math.abs(ex[2]) > 0.999 ? [1, 0, 0] : norm([-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]]);
+    return [ex, ey, cross(ex, ey)];
   }
-  const nameParts = n => { const m = /^(C|BX|BY)(\d+)_(\d+)_(\d+)$/.exec(n); return m ? [m[1], +m[2], +m[3], +m[4]] : null; };
+  // connectivity: which members meet at each node, columns at a node, continuation through a node
+  function index(P) {
+    const at = {};
+    for (const [n, d] of Object.entries(P.members)) { (at[d.ni] = at[d.ni] || []).push(n); (at[d.nj] = at[d.nj] || []).push(n); }
+    const away = (d, key) => key === d.ni ? norm(sub(d.j, d.i)) : norm(sub(d.i, d.j));   // direction from the node into the member
+    const colAt = key => { const cs = (at[key] || []).map(n => P.members[n]).filter(d => d.kind === "column"); return cs.find(d => d.nj === key) || cs[0] || null; };
+    const continues = (name, key, isCol) => { const d = P.members[name], out = away(d, key); return (at[key] || []).some(n => n !== name && (P.members[n].kind === "column") === isCol && dot(away(P.members[n], key), out) < -0.98); };
+    const membersAt = key => (at[key] || []).map(n => P.members[n]);
+    return { colAt, continues, membersAt, supports: new Set(P.support_nodes || []) };
+  }
 
   // ------------------------------------------------------------------ beams
   function detailBeam(name, d, P, R, idx) {
     const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, bb = d.bars;
-    const ax = d.kind === "beam_x" ? 0 : 1, [, ix, iy, iz] = nameParts(name);
-    const e = norm(sub(d.j, d.i)), k = [0, 0, 1], n = cross(k, e);
+    const [e, k] = frame(d), n = cross(k, e);
     const I = mul(d.i, 1000), L = d.length * 1000;
-    const colI = idx.colAt(d.i, d.level), colJ = idx.colAt(d.j, d.level);
-    const ci = colI ? (ax === 0 ? colI.b : colI.h) * 1000 : 0, cj = colJ ? (ax === 0 ? colJ.b : colJ.h) * 1000 : 0;
-    const nb = (dx, dy) => P.members[ax === 0 ? `BX${ix + dx}_${iy}_${iz}` : `BY${ix}_${iy + dy}_${iz}`];
-    const extI = !(ax === 0 ? nb(-1, 0) : nb(0, -1)), extJ = !(ax === 0 ? nb(1, 0) : nb(0, 1));
+    const colI = idx.colAt(d.ni), colJ = idx.colAt(d.nj);
+    const depthAlong = c => { if (!c) return 0; const [, cu, cv] = frame(c); return (Math.abs(dot(e, cu)) * c.b + Math.abs(dot(e, cv)) * c.h) * 1000; };   // column size seen along the beam
+    const ci = depthAlong(colI), cj = depthAlong(colJ);
+    const extI = !idx.continues(name, d.ni, false), extJ = !idx.continues(name, d.nj, false);
     const Pt = (u, p, q) => add(add(add(I, mul(e, u)), mul(n, p)), mul(k, q - h));
     const bars = [], checks = [];
     const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
@@ -1439,7 +1681,7 @@ const DET = (() => {
     // longitudinal bar along the beam from end i to end j (or to a cut-off), bending at exterior ends
     function longBar(role, dd, p, q, fromEnd, toU, top) {
       // fromEnd: null = full length; "i" = from end i to the cut-off toU; "j" = from the cut-off toU to end j
-      const bdir = [0, 0, top ? -1 : 1];                     // top bars bend down, bottom bars bend up
+      const bdir = mul(k, top ? -1 : 1);                     // top bars bend down, bottom bars bend up (in the member's plane)
       const Ei = endInfo("i", dd, top), Ej = endInfo("j", dd, top);
       const u0 = Ei.ext ? Ei.c / 2 - Ei.lhFace : -Ei.c / 2 + cover + 10;          // bar end (or hook leg) near i
       const u1 = Ej.ext ? L - Ej.c / 2 + Ej.lhFace : L + Ej.c / 2 - cover - 10;  // bar end (or hook leg) near j
@@ -1499,38 +1741,40 @@ const DET = (() => {
   }
 
   // ------------------------------------------------------------------ columns
-  function detailColumn(name, d, P, R) {
+  function detailColumn(name, d, P, R, idx) {
     const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, phi = d.bars.d;
-    const [, ix, iy, iz] = nameParts(name), above = P.members[`C${ix}_${iy}_${iz + 1}`];
-    const C = mul(d.i, 1000), z0 = d.i[2] * 1000, z1 = d.j[2] * 1000;
+    const above = idx.continues(name, d.nj, true), onSupport = idx.supports.has(d.ni);
+    const [ax, u, v] = frame(d), I = mul(d.i, 1000), Lc = d.length * 1000;
+    const Q = (x, y, s) => add(add(add(I, mul(u, x)), mul(v, y)), mul(ax, s));   // section (x along b, y along h), s along the axis
+    const C = I, z0 = 0, z1 = Lc;
     const bars = [], checks = [];
     const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
     const lap = R.lap(phi, false), Dm = R.mandrel(phi, "bar"), rb = Dm / 2 + phi / 2;
     // beam depth at the top (deepest beam framing in) to place the top bend under the beam top bars
-    let hb = 0; for (const m of Object.values(P.members)) if (m.kind !== "column" && m.level === iz && ((Math.abs(m.i[0] - d.j[0]) < 1e-6 && Math.abs(m.i[1] - d.j[1]) < 1e-6) || (Math.abs(m.j[0] - d.j[0]) < 1e-6 && Math.abs(m.j[1] - d.j[1]) < 1e-6))) hb = Math.max(hb, m.h * 1000);
+    let hb = 0; for (const m of idx.membersAt(d.nj)) if (m.kind !== "column") hb = Math.max(hb, m.h * 1000);
     const crank = Math.max(10 * phi, 100);
     for (const [x, y] of d.bars.xy) {
-      const base = [C[0] + x, C[1] + y], segs = [];
-      const inward = norm([Math.abs(x) >= Math.abs(y) ? -Math.sign(x) || -1 : 0, Math.abs(y) > Math.abs(x) ? -Math.sign(y) || -1 : 0, 0]);
+      const segs = [], B0 = Q(x, y, 0);
+      const in2 = [Math.abs(x) >= Math.abs(y) ? -Math.sign(x) || -1 : 0, Math.abs(y) > Math.abs(x) ? -Math.sign(y) || -1 : 0];
+      const inward = norm(add(mul(u, in2[0]), mul(v, in2[1])));
       let shape = "00";
       // bottom: foundation starter with an outward 90° foot, or start at the floor (lapped with the bars below)
-      if (iz === 1) {
+      if (onSupport) {
         const embed = Math.max(R.code === "EC2" ? R.lbdHook(phi, false) : 0.6 * R.lbRqd(phi, false), 20 * phi), foot = R.code === "EC2" ? 12 * phi : Math.max(6 * phi, 150);
-        const out = mul(inward, -1), Pf = [base[0], base[1], z0 - embed + rb];
-        const hook = bentEnd(Pf, [0, 0, -1], out, 0, rb, foot);
+        const out = mul(inward, -1), Pf = Q(x, y, -(embed - rb));
+        const hook = bentEnd(Pf, mul(ax, -1), out, 0, rb, foot);
         for (let q = hook.length - 1; q >= 0; q--) { const s = hook[q]; segs.push(s.t === "L" ? { t: "L", a: s.b, b: s.a } : { t: "A", a: s.b, m: s.m, b: s.a, r: s.r, ang: s.ang }); }
-        segs.push({ t: "L", a: Pf, b: [base[0], base[1], z0] }); shape = "11";
+        segs.push({ t: "L", a: Pf, b: B0 }); shape = "11";
       }
-      const zs = [base[0], base[1], z0];
       if (above) {
-        // straight up to the crank, crank inward by phi over 'crank' length, then lap length above the floor
-        const zc = z1 - crank, Pc = [base[0], base[1], zc], Pk = [base[0] + inward[0] * phi, base[1] + inward[1] * phi, z1];
-        segs.push({ t: "L", a: zs, b: Pc }, { t: "L", a: Pc, b: Pk }, { t: "L", a: Pk, b: [Pk[0], Pk[1], z1 + lap] });
+        // straight up to the crank, crank inward by phi over 'crank' length, then lap length beyond the node
+        const Pc = Q(x, y, z1 - crank), Pk = add(Q(x, y, z1), mul(inward, phi));
+        segs.push({ t: "L", a: B0, b: Pc }, { t: "L", a: Pc, b: Pk }, { t: "L", a: Pk, b: add(Pk, mul(ax, lap)) });
         shape = shape === "11" ? "12" : "21";
       } else {
-        // top storey: up to under the beam top bars, 90° bend inward, tail 12d
+        // top of the column line: up to under the beam top bars, 90° bend inward, tail 12d
         const zt = z1 - cover - 10 - 25 - phi / 2 - rb;
-        segs.push(...bentEnd(zs, [0, 0, 1], inward, zt - z0, rb, R.colTopTail(phi)));
+        segs.push(...bentEnd(B0, ax, inward, zt - z0, rb, R.colTopTail(phi)));
         shape = shape === "11" ? "12" : "11";
       }
       bars.push({ role: "col_long", d: phi, shape, path: segs, len: pathLen(segs) });
@@ -1538,9 +1782,9 @@ const DET = (() => {
     // ties
     const Dt = Math.max(R.mandrel(dst, "stirrup"), phi), Rt = Dt / 2 + dst / 2, ext = R.hookExt(dst);
     const a2 = b / 2 - cover - dst / 2, c2 = h / 2 - cover - dst / 2, H = z1 - z0, offs = [];
-    let zz = 50; while (zz <= H - 50 + 1e-6) { offs.push(z0 + zz); zz += (st.end_len > 0 && (zz < st.end_len || zz > H - st.end_len)) ? st.s_end : st.s_mid; }
-    const tie0 = map2D(link2D(a2, c2, Rt, ext), pq => [C[0] + pq[0], C[1] + pq[1], 0]);
-    bars.push({ role: "tie", d: dst, shape: "51", path: tie0, len: pathLen(tie0), copies: { dir: [0, 0, 1], offsets: offs } });
+    let zz = 50; while (zz <= H - 50 + 1e-6) { offs.push(zz); zz += (st.end_len > 0 && (zz < st.end_len || zz > H - st.end_len)) ? st.s_end : st.s_mid; }
+    const tie0 = map2D(link2D(a2, c2, Rt, ext), pq => Q(pq[0], pq[1], 0));
+    bars.push({ role: "tie", d: dst, shape: "51", path: tie0, len: pathLen(tie0), copies: { dir: ax, offsets: offs } });
     // crossties so that no bar is further than the limit from a restrained bar
     const xs = [...new Set(d.bars.xy.map(q => q[0]))].sort((p, q) => p - q), ys = [...new Set(d.bars.xy.map(q => q[1]))].sort((p, q) => p - q);
     const needX = xs.filter(x => Math.min(x - xs[0], xs[xs.length - 1] - x) > R.restrain), needY = ys.filter(y => Math.min(y - ys[0], ys[ys.length - 1] - y) > R.restrain);
@@ -1548,8 +1792,8 @@ const DET = (() => {
     const restrainedX = [xs[0], xs[xs.length - 1], ...needX], restrainedY = [ys[0], ys[ys.length - 1], ...needY];
     for (const x of xs) worst = Math.max(worst, Math.min(...restrainedX.map(r => Math.abs(r - x))));
     for (const y of ys) worst = Math.max(worst, Math.min(...restrainedY.map(r => Math.abs(r - y))));
-    for (const x of needX) { const ct = map2D(crosstie2D(c2, Rt, ext), pq => [C[0] + x + pq[0] - Rt, C[1] + pq[1], 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
-    for (const y of needY) { const ct = map2D(crosstie2D(a2, Rt, ext), pq => [C[0] + pq[1], C[1] + y - pq[0] + Rt, 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
+    for (const x of needX) { const ct = map2D(crosstie2D(c2, Rt, ext), pq => Q(x + pq[0] - Rt, pq[1], 0)); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: ax, offsets: offs } }); }
+    for (const y of needY) { const ct = map2D(crosstie2D(a2, Rt, ext), pq => Q(pq[1], y - pq[0] + Rt, 0)); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: ax, offsets: offs } }); }
     // checks
     chk("cover", R.refCover, Math.max(R.cmin, dst), cover, cover >= Math.max(R.cmin, dst) - 1e-6);
     const sx = xs.length > 1 ? (xs[1] - xs[0]) - phi : Infinity, sy = ys.length > 1 ? (ys[1] - ys[0]) - phi : Infinity, clear = Math.min(sx, sy);
@@ -1566,7 +1810,7 @@ const DET = (() => {
   // ------------------------------------------------------------------ all members + schedule
   function detailAll(P, seismic) {
     const R = rules(P.code, P.mat, seismic), idx = index(P), out = { members: {}, rules: { code: P.code } };
-    for (const [n, d] of Object.entries(P.members)) out.members[n] = d.kind === "column" ? detailColumn(n, d, P, R) : detailBeam(n, d, P, R, idx);
+    for (const [n, d] of Object.entries(P.members)) out.members[n] = d.kind === "column" ? detailColumn(n, d, P, R, idx) : detailBeam(n, d, P, R, idx);
     // bar bending schedule: every bar of every member, grouped by member mark and identical bar (role, d, shape, length)
     const sched = new Map(), countMark = {}, byMark = {};
     for (const [n, d] of Object.entries(P.members)) { countMark[d.mark] = (countMark[d.mark] || 0) + 1; (byMark[d.mark] = byMark[d.mark] || []).push(n); }
@@ -1678,11 +1922,19 @@ const DWG = (() => {
     return B;
   }
 
+  // member frame identical to the FE core and the detailing module
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const crs3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  function mframe(d) {
+    const ex = norm3(sub3(d.j, d.i)), ey = Math.abs(ex[2]) > 0.999 ? [1, 0, 0] : norm3([-ex[2] * ex[0], -ex[2] * ex[1], 1 - ex[2] * ex[2]]);
+    return [ex, ey, crs3(ex, ey)];
+  }
   // project a member's detailed 3D bars into its section plane (2D, origin at the section centre)
   function sectionProjector(d) {
-    if (d.kind === "column") { const C = d.i.map(v => v * 1000); return X => [X[0] - C[0], X[1] - C[1]]; }
-    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), n = [-e[1], e[0], 0], h = d.h * 1000;
-    return X => [(X[0] - I[0]) * n[0] + (X[1] - I[1]) * n[1], X[2] - (I[2] - h / 2)];
+    const I = d.i.map(v => v * 1000), [ex, ey, ez] = mframe(d);
+    if (d.kind === "column") return X => { const r = sub3(X, I); return [dot3(r, ey), dot3(r, ez)]; };
+    const n = crs3(ey, ex), h = d.h * 1000;
+    return X => { const r = sub3(X, I); return [dot3(r, n), dot3(r, ey) + h / 2]; };
   }
   const norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const proj2 = (segs, f) => segs.map(sg => sg.t === "L" ? { t: "L", a: f(sg.a), b: f(sg.b) } : { t: "A", a: f(sg.a), m: f(sg.m), b: f(sg.b), r: sg.r, ang: sg.ang });
@@ -1712,10 +1964,11 @@ const DWG = (() => {
 
   function beamElevBlock(d, T, det, P) {
     const B = Block("elev" + d.mark), L = d.length * 1000, h = d.h * 1000, bb = d.bars, st = d.stirrups, th = 70;
-    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), ax = d.kind === "beam_x" ? 0 : 1;
-    const f = X => [(X[0] - I[0]) * e[0] + (X[1] - I[1]) * e[1], X[2] - (I[2] - h)];
-    const col = pt => Object.values(P.members).find(c => c.kind === "column" && Math.abs(c.i[0] - pt[0]) < 1e-6 && Math.abs(c.i[1] - pt[1]) < 1e-6 && (c.level === d.level || c.level === d.level + 1));
-    const ci = col(d.i) ? (ax === 0 ? col(d.i).b : col(d.i).h) * 1000 : 0, cj = col(d.j) ? (ax === 0 ? col(d.j).b : col(d.j).h) * 1000 : 0;
+    const I = d.i.map(v => v * 1000), [e, k] = mframe(d);
+    const f = X => { const r = sub3(X, I); return [dot3(r, e), dot3(r, k) + h]; };
+    const colAt = key => { const cs = Object.values(P.members).filter(c => c.kind === "column" && (c.ni === key || c.nj === key)); return cs.find(c => c.nj === key) || cs[0] || null; };
+    const depth = c => { if (!c) return 0; const [, cu, cv] = mframe(c); return (Math.abs(dot3(e, cu)) * c.b + Math.abs(dot3(e, cv)) * c.h) * 1000; };
+    const ci = depth(colAt(d.ni)), cj = depth(colAt(d.nj));
     // columns at both ends (outline) and the beam between faces
     for (const [u, c] of [[0, ci], [L, cj]]) if (c) { line(B, "BEAM", [u - c / 2, -600], [u - c / 2, h + 400]); line(B, "BEAM", [u + c / 2, -600], [u + c / 2, h + 400]); }
     line(B, "CONCRETE", [ci / 2, 0], [L - cj / 2, 0]); line(B, "CONCRETE", [ci / 2, h], [L - cj / 2, h]);
@@ -1751,6 +2004,20 @@ const DWG = (() => {
     return B;
   }
 
+  // free 3D models: plan (XY) and two elevations (XZ, YZ) of the member centre-lines with marks
+  function viewBlock(P, T, view) {
+    const B = Block("view" + view), th = 250, proj = { xy: p => [p[0] * 1000, p[1] * 1000], xz: p => [p[0] * 1000, p[2] * 1000], yz: p => [p[1] * 1000, p[2] * 1000] }[view];
+    const seen = new Set();
+    for (const d of Object.values(P.members)) {
+      const a = proj(d.i), b = proj(d.j);
+      line(B, d.kind === "column" ? "CONCRETE" : "BEAM", a, b);
+      const key = d.mark + "@" + Math.round((a[0] + b[0]) / 2) + "," + Math.round((a[1] + b[1]) / 2);
+      if (!seen.has(key) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1500) { seen.add(key); text(B, "TEXT", [(a[0] + b[0]) / 2 + 60, (a[1] + b[1]) / 2 + 60], th * 0.55, d.mark, "l"); }
+    }
+    for (const k of P.support_nodes || []) { const n = (P.nodes || []).find(q => q[0] === k); if (n) { const c = proj(n.slice(1)); circle(B, "AXIS", c, 250); } }
+    text(B, "TITLE", [B.minx, B.miny - th * 2.5], th * 1.3, T("dwg.view." + view), "l");
+    return B;
+  }
   function scheduleBlock(P, T) {
     const B = Block("sched"), th = 120, rowH = 260, cols = [0, 1300, 3300, 6800, 10000, 11600];
     const heads = [T("dwg.mark"), T("dwg.size"), T("dwg.long"), T("dwg.stirr"), T("dwg.count")];
@@ -1778,7 +2045,8 @@ const DWG = (() => {
   function build(P, T) {
     for (const d of Object.values(P.members)) d.cover_mm = P.cover_m * 1000;
     const groups = { plans: [], sections: [], elevations: [], schedule: [] };
-    for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
+    if (P.type === "free") for (const v of ["xy", "xz", "yz"]) groups.plans.push(viewBlock(P, T, v));
+    else for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
     const marks = new Map(); for (const d of Object.values(P.members)) if (!marks.has(d.mark)) marks.set(d.mark, d);
     const sorted = [...marks.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
     const nameOf = {}; for (const [n, d] of Object.entries(P.members)) if (!nameOf[d.mark]) nameOf[d.mark] = n;
@@ -1903,7 +2171,7 @@ const DWG = (() => {
 })();
 if (typeof module !== "undefined") module.exports = DWG;
 
-const MACRO_PY = "\"\"\"RC frame macro generated by the photo-to-RC web tool (design data embedded below).\n\nRuns three ways:\n  1. headless:   RC_DESIGN=out/design.json RC_OUT=out/rc_frame.FCStd freecadcmd freecad_build.py\n  2. GUI macro:  Macro > Macros... > select this file (edit DESIGN_PATH below or set RC_DESIGN)\n  3. FreeCAD MCP: send this file's text to the `execute_code` tool, prefixed with\n                  RC_DESIGN_PATH = r\"/abs/path/design.json\"\n\nCreates: concrete columns / beams / slabs (Part solids, optionally BIM/Arch structures),\nlongitudinal bars and stirrups/ties as one compound per member, groups, colours,\nthen saves .FCStd and exports .step (+ .ifc when the BIM workbench is available).\nAll FreeCAD geometry is in millimetres.\n\"\"\"\nimport json\nimport math\nimport os\n\nimport FreeCAD as App\nimport Part\n\nV = App.Vector\nDESIGN_JSON = r\"\"\"__DESIGN_JSON__\"\"\"\nOUT_PATH = globals().get(\"RC_OUT_PATH\") or os.path.join(os.path.expanduser(\"~\"), \"rc_frame.FCStd\")\nMAKE_IFC = True\nD = json.loads(DESIGN_JSON)\n\nM = 1000.0\ncover = D[\"cover_m\"] * M\nmembers = D[\"members\"]\nlevels = [z * M for z in D[\"grid\"][\"levels\"]]\nxs = [x * M for x in D[\"grid\"][\"x\"]]\nys = [y * M for y in D[\"grid\"][\"y\"]]\nt_slab = D.get(\"slab\", {}).get(\"thickness\", 0.15) * M\n\ndoc = App.newDocument(\"RC_Frame\")\ng_conc = doc.addObject(\"App::DocumentObjectGroup\", \"Concrete\")\ng_reb = doc.addObject(\"App::DocumentObjectGroup\", \"Reinforcement\")\ng_slab = doc.addObject(\"App::DocumentObjectGroup\", \"Slabs\")\nGUI = App.GuiUp\n\n\ndef colour(obj, rgb, transp=0):\n    if GUI and hasattr(obj, \"ViewObject\") and obj.ViewObject:\n        obj.ViewObject.ShapeColor = rgb\n        obj.ViewObject.Transparency = transp\n\n\ndef p3(p):\n    return V(p[0] * M, p[1] * M, p[2] * M)\n\n\n# column dimensions at each plan node (for beam clear spans)\ncol_at = {}\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        key = (round(d[\"i\"][0], 4), round(d[\"i\"][1], 4))\n        col_at[key] = (d[\"b\"] * M, d[\"h\"] * M)\n\n\ndef bar(a, b, phi):\n    v = b - a\n    return Part.makeCylinder(phi / 2, v.Length, a, v.normalize() if v.Length else V(0, 0, 1))\n\n\ndef loop(corners, phi):\n    \"\"\"Closed rectangular stirrup from 4 corner points (centreline).\"\"\"\n    edges = []\n    for k in range(4):\n        a, b = corners[k], corners[(k + 1) % 4]\n        edges.append(bar(a, b, phi))\n    for c in corners:\n        edges.append(Part.makeSphere(phi / 2, c))\n    return edges\n\n\n# ---- detailed bars (bent per code) from the web tool / detailing module: lines + three-point arcs, swept solids\nDETAIL = D.get(\"detail\") or {}\n\n\ndef bar_solid(path, d):\n    \"\"\"Sweep a circle of diameter d along a centre-line made of lines and arcs (exact bends).\"\"\"\n    edges = []\n    for s in path:\n        a = V(*s[\"a\"]); b = V(*s[\"b\"])\n        if (b - a).Length < 1e-6:\n            continue\n        if s[\"t\"] == \"L\":\n            edges.append(Part.LineSegment(a, b).toShape())\n        else:\n            edges.append(Part.Arc(a, V(*s[\"m\"]), b).toShape())\n    wire = Part.Wire(edges)\n    e0 = edges[0]\n    p0 = e0.valueAt(e0.FirstParameter)\n    t0 = e0.tangentAt(e0.FirstParameter)\n    prof = Part.Wire(Part.makeCircle(d / 2.0, p0, t0))\n    try:\n        return wire.makePipeShell([prof], True, True)\n    except Exception:  # fall back to straight cylinders per edge\n        return Part.makeCompound([bar(e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter), d) for e in edges])\n\n\ndef detailed_shapes(bars):\n    out = []\n    for bar_ in bars:\n        solid = bar_solid(bar_[\"path\"], bar_[\"d\"])\n        cp = bar_.get(\"copies\")\n        if not cp:\n            out.append(solid)\n            continue\n        dv = V(*cp[\"dir\"])\n        for o in cp[\"offsets\"]:\n            c = solid.copy()\n            c.translate(dv * o)\n            out.append(c)\n    return out\n\n\ndef spacing_positions(L, s_end, s_mid, end_len, start=50.0):\n    pos, x = [], start\n    while x <= L - start + 1e-6:\n        pos.append(x)\n        in_end = end_len > 0 and (x < end_len or x > L - end_len)\n        x += s_end if in_end else s_mid\n    return pos\n\n\n# ------------------------------------------------------------------ columns\nfor n, d in members.items():\n    if d[\"kind\"] != \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    base = p3(d[\"i\"])\n    H = (d[\"j\"][2] - d[\"i\"][2]) * M\n    box = Part.makeBox(b, h, H, V(base.x - b / 2, base.y - h / 2, base.z))\n    obj = doc.addObject(\"Part::Feature\", f\"Col_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.80, 0.78, 0.72), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    phi, dst = bb[\"d\"], st[\"d\"]\n    shapes = []\n    z_top = base.z + H\n    for x, y in bb[\"xy\"]:\n        a = V(base.x + x, base.y + y, base.z)\n        shapes.append(bar(a, V(a.x, a.y, z_top), phi))\n    c = cover + dst / 2\n    for z in spacing_positions(H, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        zz = base.z + z\n        cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),\n              V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- beams\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n    e = (pj - pi).normalize()\n    k = V(0, 0, 1)\n    nrm = k.cross(e)  # horizontal, across the beam\n    ci = col_at.get((round(d[\"i\"][0], 4), round(d[\"i\"][1], 4)), (0, 0))\n    cj = col_at.get((round(d[\"j\"][0], 4), round(d[\"j\"][1], 4)), (0, 0))\n    along_i = ci[0] if d[\"kind\"] == \"beam_x\" else ci[1]\n    along_j = cj[0] if d[\"kind\"] == \"beam_x\" else cj[1]\n    a0 = pi + e * (along_i / 2)\n    a1 = pj - e * (along_j / 2)\n    Lc = (a1 - a0).Length\n\n    def W(u, p, q, origin=a0):\n        \"\"\"local (u along, p across from axis, q up from soffit) -> world\"\"\"\n        return origin + e * u + nrm * p + k * (q - h)\n\n    # concrete box: built in local frame then placed\n    box = Part.makeBox(Lc, b, h)\n    pl = App.Placement()\n    pl.Base = a0 - nrm * (b / 2) - k * h\n    pl.Rotation = App.Rotation(V(1, 0, 0), e)\n    box.Placement = pl\n    obj = doc.addObject(\"Part::Feature\", f\"Beam_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.86, 0.84, 0.78), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    dst = st[\"d\"]\n    shapes = []\n    anch_i = max(along_i - cover - 10, 0)  # bars run into the column core\n    anch_j = max(along_j - cover - 10, 0)\n\n    def row(n_bars, phi, q, u0, u1):\n        a = cover + dst + phi / 2\n        ps = [0.0] if n_bars == 1 else [-b / 2 + a + s * (b - 2 * a) / (n_bars - 1) for s in range(n_bars)]\n        for p in ps:\n            shapes.append(bar(W(u0, p, q), W(u1, p, q), phi))\n\n    bot = bb[\"bottom\"]\n    per = math.ceil(bot[\"n\"] / bot[\"layers\"])\n    left = bot[\"n\"]\n    for L_ in range(bot[\"layers\"]):\n        nb = min(per, left); left -= nb\n        row(nb, bot[\"d\"], cover + dst + bot[\"d\"] / 2 + L_ * (bot[\"d\"] + 25), -anch_i, Lc + anch_j)\n    tc = bb[\"top_cont\"]\n    q_top = h - cover - dst - tc[\"d\"] / 2\n    row(2, tc[\"d\"], q_top, -anch_i, Lc + anch_j)\n    le = d.get(\"extra_top_len\", Lc / 4)\n    for end, u0, u1 in ((\"top_i\", -anch_i, le), (\"top_j\", Lc - le, Lc + anch_j)):\n        t = bb[end]\n        extra = t[\"n\"] - 2\n        if extra > 0:\n            # extra bars placed between the corner bars, second layer if they do not fit\n            a = cover + dst + t[\"d\"] / 2\n            ps = [-b / 2 + a + s * (b - 2 * a) / (t[\"n\"] - 1) for s in range(1, t[\"n\"] - 1)] if t.get(\"layers\", 1) == 1 \\\n                else [-b / 2 + a + s * (b - 2 * a) / max(extra - 1, 1) for s in range(extra)]\n            q = q_top if t.get(\"layers\", 1) == 1 else q_top - t[\"d\"] - 25\n            for p in ps:\n                shapes.append(bar(W(u0, p, q), W(u1, p, q), t[\"d\"]))\n    c = cover + dst / 2\n    for u in spacing_positions(Lc, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- slabs\nomit = set(tuple(p) for p in D.get(\"omit_panels\", []))\nfor iz in range(1, len(levels)):\n    for iy in range(len(ys) - 1):\n        for ix in range(len(xs) - 1):\n            if (ix, iy, iz) in omit:\n                continue\n            s = Part.makeBox(xs[ix + 1] - xs[ix], ys[iy + 1] - ys[iy], t_slab,\n                             V(xs[ix], ys[iy], levels[iz] - t_slab))\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{ix}_{iy}_{iz}\")\n            o.Shape = s\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\ndoc.recompute()\nos.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)\ndoc.saveAs(OUT_PATH)\nstep_path = os.path.splitext(OUT_PATH)[0] + \".step\"\ntry:\n    import Import\n    Import.export([o for o in doc.Objects if o.isDerivedFrom(\"Part::Feature\")], step_path)\nexcept Exception as ex:  # pragma: no cover\n    print(\"STEP export failed:\", ex)\n\nifc_path = None\nif MAKE_IFC:\n    try:\n        import Arch\n        structs = []\n        for o in list(g_conc.Group) + list(g_slab.Group):\n            s = Arch.makeStructure(o)\n            name = o.Name\n            s.IfcType = \"Column\" if name.startswith(\"Col_\") else (\"Beam\" if name.startswith(\"Beam_\") else \"Slab\")\n            s.Label = o.Label\n            structs.append(s)\n        doc.recompute()\n        import importers.exportIFC as exportIFC\n        ifc_path = os.path.splitext(OUT_PATH)[0] + \".ifc\"\n        exportIFC.export(structs, ifc_path)\n        doc.save()\n    except Exception as ex:\n        ifc_path = None\n        print(\"IFC export skipped:\", ex)\n\nif GUI:\n    import FreeCADGui as Gui\n    Gui.SendMsgToActiveView(\"ViewFit\")\n    Gui.activeDocument().activeView().viewIsometric()\n\nn_obj = len(doc.Objects)\nprint(f\"RC model built: {n_obj} objects -> {OUT_PATH}; STEP -> {step_path}\" + (f\"; IFC -> {ifc_path}\" if ifc_path else \"\"))\n";
+const MACRO_PY = "\"\"\"RC frame macro generated by the photo-to-RC web tool (design data embedded below).\n\nRuns three ways:\n  1. headless:   RC_DESIGN=out/design.json RC_OUT=out/rc_frame.FCStd freecadcmd freecad_build.py\n  2. GUI macro:  Macro > Macros... > select this file (edit DESIGN_PATH below or set RC_DESIGN)\n  3. FreeCAD MCP: send this file's text to the `execute_code` tool, prefixed with\n                  RC_DESIGN_PATH = r\"/abs/path/design.json\"\n\nCreates: concrete columns / beams / slabs (Part solids, optionally BIM/Arch structures),\nlongitudinal bars and stirrups/ties as one compound per member, groups, colours,\nthen saves .FCStd and exports .step (+ .ifc when the BIM workbench is available).\nAll FreeCAD geometry is in millimetres.\n\"\"\"\nimport json\nimport math\nimport os\n\nimport FreeCAD as App\nimport Part\n\nV = App.Vector\nDESIGN_JSON = r\"\"\"__DESIGN_JSON__\"\"\"\nOUT_PATH = globals().get(\"RC_OUT_PATH\") or os.path.join(os.path.expanduser(\"~\"), \"rc_frame.FCStd\")\nMAKE_IFC = True\nD = json.loads(DESIGN_JSON)\n\nM = 1000.0\ncover = D[\"cover_m\"] * M\nmembers = D[\"members\"]\nlevels = [z * M for z in D[\"grid\"][\"levels\"]]\nxs = [x * M for x in D[\"grid\"][\"x\"]]\nys = [y * M for y in D[\"grid\"][\"y\"]]\nt_slab = D.get(\"slab\", {}).get(\"thickness\", 0.15) * M\nFREE = D.get(\"type\") == \"free\"   # free 3D model: arbitrary member directions, polygon slab panels\n\ndoc = App.newDocument(\"RC_Frame\")\ng_conc = doc.addObject(\"App::DocumentObjectGroup\", \"Concrete\")\ng_reb = doc.addObject(\"App::DocumentObjectGroup\", \"Reinforcement\")\ng_slab = doc.addObject(\"App::DocumentObjectGroup\", \"Slabs\")\nGUI = App.GuiUp\n\n\ndef colour(obj, rgb, transp=0):\n    if GUI and hasattr(obj, \"ViewObject\") and obj.ViewObject:\n        obj.ViewObject.ShapeColor = rgb\n        obj.ViewObject.Transparency = transp\n\n\ndef p3(p):\n    return V(p[0] * M, p[1] * M, p[2] * M)\n\n\n# column dimensions at each plan node (for beam clear spans)\ncol_at = {}\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        key = (round(d[\"i\"][0], 4), round(d[\"i\"][1], 4))\n        col_at[key] = (d[\"b\"] * M, d[\"h\"] * M)\n\n\ndef bar(a, b, phi):\n    v = b - a\n    return Part.makeCylinder(phi / 2, v.Length, a, v.normalize() if v.Length else V(0, 0, 1))\n\n\ndef loop(corners, phi):\n    \"\"\"Closed rectangular stirrup from 4 corner points (centreline).\"\"\"\n    edges = []\n    for k in range(4):\n        a, b = corners[k], corners[(k + 1) % 4]\n        edges.append(bar(a, b, phi))\n    for c in corners:\n        edges.append(Part.makeSphere(phi / 2, c))\n    return edges\n\n\n# ---- detailed bars (bent per code) from the web tool / detailing module: lines + three-point arcs, swept solids\nDETAIL = D.get(\"detail\") or {}\n\n\ndef bar_solid(path, d):\n    \"\"\"Sweep a circle of diameter d along a centre-line made of lines and arcs (exact bends).\"\"\"\n    edges = []\n    for s in path:\n        a = V(*s[\"a\"]); b = V(*s[\"b\"])\n        if (b - a).Length < 1e-6:\n            continue\n        if s[\"t\"] == \"L\":\n            edges.append(Part.LineSegment(a, b).toShape())\n        else:\n            edges.append(Part.Arc(a, V(*s[\"m\"]), b).toShape())\n    wire = Part.Wire(edges)\n    e0 = edges[0]\n    p0 = e0.valueAt(e0.FirstParameter)\n    t0 = e0.tangentAt(e0.FirstParameter)\n    prof = Part.Wire(Part.makeCircle(d / 2.0, p0, t0))\n    try:\n        return wire.makePipeShell([prof], True, True)\n    except Exception:  # fall back to straight cylinders per edge\n        return Part.makeCompound([bar(e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter), d) for e in edges])\n\n\ndef detailed_shapes(bars):\n    out = []\n    for bar_ in bars:\n        solid = bar_solid(bar_[\"path\"], bar_[\"d\"])\n        cp = bar_.get(\"copies\")\n        if not cp:\n            out.append(solid)\n            continue\n        dv = V(*cp[\"dir\"])\n        for o in cp[\"offsets\"]:\n            c = solid.copy()\n            c.translate(dv * o)\n            out.append(c)\n    return out\n\n\ndef spacing_positions(L, s_end, s_mid, end_len, start=50.0):\n    pos, x = [], start\n    while x <= L - start + 1e-6:\n        pos.append(x)\n        in_end = end_len > 0 and (x < end_len or x > L - end_len)\n        x += s_end if in_end else s_mid\n    return pos\n\n\n# ------------------------------------------------------------------ columns\nfor n, d in ([] if FREE else members.items()):\n    if d[\"kind\"] != \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    base = p3(d[\"i\"])\n    H = (d[\"j\"][2] - d[\"i\"][2]) * M\n    box = Part.makeBox(b, h, H, V(base.x - b / 2, base.y - h / 2, base.z))\n    obj = doc.addObject(\"Part::Feature\", f\"Col_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.80, 0.78, 0.72), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    phi, dst = bb[\"d\"], st[\"d\"]\n    shapes = []\n    z_top = base.z + H\n    for x, y in bb[\"xy\"]:\n        a = V(base.x + x, base.y + y, base.z)\n        shapes.append(bar(a, V(a.x, a.y, z_top), phi))\n    c = cover + dst / 2\n    for z in spacing_positions(H, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        zz = base.z + z\n        cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),\n              V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- beams\nfor n, d in ([] if FREE else members.items()):\n    if d[\"kind\"] == \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n    e = (pj - pi).normalize()\n    k = V(0, 0, 1)\n    nrm = k.cross(e)  # horizontal, across the beam\n    ci = col_at.get((round(d[\"i\"][0], 4), round(d[\"i\"][1], 4)), (0, 0))\n    cj = col_at.get((round(d[\"j\"][0], 4), round(d[\"j\"][1], 4)), (0, 0))\n    along_i = ci[0] if d[\"kind\"] == \"beam_x\" else ci[1]\n    along_j = cj[0] if d[\"kind\"] == \"beam_x\" else cj[1]\n    a0 = pi + e * (along_i / 2)\n    a1 = pj - e * (along_j / 2)\n    Lc = (a1 - a0).Length\n\n    def W(u, p, q, origin=a0):\n        \"\"\"local (u along, p across from axis, q up from soffit) -> world\"\"\"\n        return origin + e * u + nrm * p + k * (q - h)\n\n    # concrete box: built in local frame then placed\n    box = Part.makeBox(Lc, b, h)\n    pl = App.Placement()\n    pl.Base = a0 - nrm * (b / 2) - k * h\n    pl.Rotation = App.Rotation(V(1, 0, 0), e)\n    box.Placement = pl\n    obj = doc.addObject(\"Part::Feature\", f\"Beam_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.86, 0.84, 0.78), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    dst = st[\"d\"]\n    shapes = []\n    anch_i = max(along_i - cover - 10, 0)  # bars run into the column core\n    anch_j = max(along_j - cover - 10, 0)\n\n    def row(n_bars, phi, q, u0, u1):\n        a = cover + dst + phi / 2\n        ps = [0.0] if n_bars == 1 else [-b / 2 + a + s * (b - 2 * a) / (n_bars - 1) for s in range(n_bars)]\n        for p in ps:\n            shapes.append(bar(W(u0, p, q), W(u1, p, q), phi))\n\n    bot = bb[\"bottom\"]\n    per = math.ceil(bot[\"n\"] / bot[\"layers\"])\n    left = bot[\"n\"]\n    for L_ in range(bot[\"layers\"]):\n        nb = min(per, left); left -= nb\n        row(nb, bot[\"d\"], cover + dst + bot[\"d\"] / 2 + L_ * (bot[\"d\"] + 25), -anch_i, Lc + anch_j)\n    tc = bb[\"top_cont\"]\n    q_top = h - cover - dst - tc[\"d\"] / 2\n    row(2, tc[\"d\"], q_top, -anch_i, Lc + anch_j)\n    le = d.get(\"extra_top_len\", Lc / 4)\n    for end, u0, u1 in ((\"top_i\", -anch_i, le), (\"top_j\", Lc - le, Lc + anch_j)):\n        t = bb[end]\n        extra = t[\"n\"] - 2\n        if extra > 0:\n            # extra bars placed between the corner bars, second layer if they do not fit\n            a = cover + dst + t[\"d\"] / 2\n            ps = [-b / 2 + a + s * (b - 2 * a) / (t[\"n\"] - 1) for s in range(1, t[\"n\"] - 1)] if t.get(\"layers\", 1) == 1 \\\n                else [-b / 2 + a + s * (b - 2 * a) / max(extra - 1, 1) for s in range(extra)]\n            q = q_top if t.get(\"layers\", 1) == 1 else q_top - t[\"d\"] - 25\n            for p in ps:\n                shapes.append(bar(W(u0, p, q), W(u1, p, q), t[\"d\"]))\n    c = cover + dst / 2\n    for u in spacing_positions(Lc, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n\n# -------------------------------------------------------------------- free 3D members and panels\nif FREE:\n    nodes = {k: V(x * M, y * M, z * M) for k, x, y, z in D.get(\"nodes\", [])}\n    for n, d in members.items():\n        pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n        ex = pj - pi\n        L = ex.Length\n        ex.normalize()\n        if abs(ex.z) > 0.999:\n            ey = V(1, 0, 0)\n        else:\n            ey = V(-ex.z * ex.x, -ex.z * ex.y, 1 - ex.z * ex.z)\n            ey.normalize()\n        ez = ex.cross(ey)\n        col = d[\"kind\"] == \"column\"\n        wy, wz = (d[\"b\"] * M, d[\"h\"] * M) if col else (d[\"h\"] * M, d[\"b\"] * M)\n        box = Part.makeBox(L, wy, wz, V(0, -wy / 2, -wz / 2))\n        mat = App.Matrix(ex.x, ey.x, ez.x, pi.x, ex.y, ey.y, ez.y, pi.y, ex.z, ey.z, ez.z, pi.z, 0, 0, 0, 1)\n        box = box.transformGeometry(mat)\n        obj = doc.addObject(\"Part::Feature\", (\"Col_\" if col else \"Beam_\") + n)\n        obj.Shape = box\n        obj.Label = f\"{d['mark']}_{n}\"\n        g_conc.addObject(obj)\n        colour(obj, (0.82, 0.80, 0.74), 0)\n        if DETAIL.get(n):\n            r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n            r.Shape = Part.makeCompound(detailed_shapes(DETAIL[n]))\n            r.Label = f\"Rebar_{d['mark']}_{n}\"\n            g_reb.addObject(r)\n            colour(r, (0.70, 0.15, 0.12))\n    for k, pn in enumerate(D.get(\"panels\") or []):\n        pts = [nodes[q] for q in pn[\"nodes\"] if q in nodes]\n        t_p = pn.get(\"t\", D.get(\"slab\", {}).get(\"thickness\", 0.15)) * M\n        solids = []\n        for a in range(1, len(pts) - 1):        # triangle fan: works for non-planar panels (domes)\n            try:\n                face = Part.Face(Part.makePolygon([pts[0], pts[a], pts[a + 1], pts[0]]))\n                nrm = face.normalAt(0, 0)\n                if nrm.z < 0:\n                    nrm = nrm * -1\n                solids.append(face.extrude(nrm * -t_p))\n            except Exception:\n                pass\n        if solids:\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{k + 1}\")\n            o.Shape = Part.makeCompound(solids)\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\n# -------------------------------------------------------------------- slabs\nomit = set(tuple(p) for p in D.get(\"omit_panels\", []))\nfor iz in (range(0) if FREE else range(1, len(levels))):\n    for iy in range(len(ys) - 1):\n        for ix in range(len(xs) - 1):\n            if (ix, iy, iz) in omit:\n                continue\n            s = Part.makeBox(xs[ix + 1] - xs[ix], ys[iy + 1] - ys[iy], t_slab,\n                             V(xs[ix], ys[iy], levels[iz] - t_slab))\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{ix}_{iy}_{iz}\")\n            o.Shape = s\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\ndoc.recompute()\nos.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)\ndoc.saveAs(OUT_PATH)\nstep_path = os.path.splitext(OUT_PATH)[0] + \".step\"\ntry:\n    import Import\n    Import.export([o for o in doc.Objects if o.isDerivedFrom(\"Part::Feature\")], step_path)\nexcept Exception as ex:  # pragma: no cover\n    print(\"STEP export failed:\", ex)\n\nifc_path = None\nif MAKE_IFC:\n    try:\n        import Arch\n        structs = []\n        for o in list(g_conc.Group) + list(g_slab.Group):\n            s = Arch.makeStructure(o)\n            name = o.Name\n            s.IfcType = \"Column\" if name.startswith(\"Col_\") else (\"Beam\" if name.startswith(\"Beam_\") else \"Slab\")\n            s.Label = o.Label\n            structs.append(s)\n        doc.recompute()\n        import importers.exportIFC as exportIFC\n        ifc_path = os.path.splitext(OUT_PATH)[0] + \".ifc\"\n        exportIFC.export(structs, ifc_path)\n        doc.save()\n    except Exception as ex:\n        ifc_path = None\n        print(\"IFC export skipped:\", ex)\n\nif GUI:\n    import FreeCADGui as Gui\n    Gui.SendMsgToActiveView(\"ViewFit\")\n    Gui.activeDocument().activeView().viewIsometric()\n\nn_obj = len(doc.Objects)\nprint(f\"RC model built: {n_obj} objects -> {OUT_PATH}; STEP -> {step_path}\" + (f\"; IFC -> {ifc_path}\" if ifc_path else \"\"))\n";
 // ===== RC Frame Studio — UI =====
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? "–" : (+v).toFixed(d);
@@ -1963,8 +2231,12 @@ const sbxh = o => `${Math.round(o.b * 1000)}×${Math.round(o.h * 1000)}`;
 const projName = b => typeof b.project === "object" ? b.project[LANG] : b.project;
 
 function writeForm(b) {
+  const free = b.type === "free";
+  document.querySelectorAll(".gridonly").forEach(e => e.hidden = free);
+  $("freeInfo").hidden = !free;
+  if (free) $("freeInfo").textContent = t("geo.freeInfo", { n: b.model.nodes.length, m: b.model.members.length, p: (b.model.panels || []).length, s: (b.model.supports || []).length });
   $("proj").value = projName(b) || "";
-  $("spx").value = TPL.fmtList(b.spans.x); $("spy").value = TPL.fmtList(b.spans.y); $("sth").value = TPL.fmtList(b.spans.h);
+  if (!free) { $("spx").value = TPL.fmtList(b.spans.x); $("spy").value = TPL.fmtList(b.spans.y); $("sth").value = TPL.fmtList(b.spans.h); }
   $("omit").value = (b.omit || []).join(", ");
   $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
   $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
@@ -1983,7 +2255,21 @@ function syncLatUI() {
   const v = document.querySelector("input[name=lat]:checked").value;
   $("seisBox").hidden = v !== "seismic"; $("windBox").hidden = v !== "wind"; $("dirBox").hidden = v === "none";
 }
+function readFormFree() {
+  const b = state.base, lat = document.querySelector("input[name=lat]:checked").value, dirs = [];
+  if ($("dx").checked) dirs.push("x"); if ($("dy").checked) dirs.push("y");
+  const cfg = {
+    type: "free", project: $("proj").value.trim() || "RC structure", code: $("code").value, concrete: $("conc").value, steel: $("steel").value,
+    nodes: b.model.nodes, members: b.model.members, panels: b.model.panels || [], supports: b.model.supports || [],
+    slab: { thickness: (+$("slab").value || 150) / 1000 }, member_overrides: JSON.parse(JSON.stringify(b.member_overrides || {})),
+    loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
+    lateral: { type: lat, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
+    options: { cracked: true, gravity: $("grav").checked }, assumptions: b.assumptions || []
+  };
+  return { cfg, opts: { gravity: $("grav").checked, lateral: lat === "none" || !dirs.length ? "none" : lat, dirs, autoSize: $("auto").checked ? 6 : 0 } };
+}
 function readForm() {
+  if (state.base.type === "free") return readFormFree();
   const sx = list($("spx").value), sy = list($("spy").value), sh = list($("sth").value);
   if (!sx.length || !sy.length || !sh.length) throw { key: "err.spans" };
   if (sx.length > 30 || sy.length > 12 || sh.length > 20) throw { key: "err.big" };
@@ -2033,7 +2319,7 @@ function buildPipeline(cfg, opts, out, detail, ms) {
   const uFail = ds.filter(d => !d.ok).length;
   const inHash = RC.hash({ cfg, opts }), outHash = RC.hash({ d: RC.designPayload(cfg, fr, res, design), b: detail.summary });
   return { inHash, outHash, ms, stages: [
-    { id: "input", ok: maxDim(fr) >= 10 - 1e-9, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) + " · " + t("pp.size", { l: fmt(maxDim(fr), 1) }) },
+    { id: "input", ok: maxDim(fr) >= 10 - 1e-9, info: (fr.free ? t("pp.inputFree", { h: inHash, n: Object.keys(fr.nodes).length, m: ds.length }) : t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 })) + " · " + t("pp.size", { l: fmt(maxDim(fr), 1) }) },
     { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
     { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
     { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
@@ -2163,7 +2449,19 @@ function placeLabels() {
   }
 }
 function colAt(p) { const n = Object.values(state.result.design).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b, n.h] : [0, 0]; }
+function memberFrame(d) {   // same convention as the FE core: x along, y = global X for vertical members else "up", z = x × y
+  const ex = new THREE.Vector3(d.j[0] - d.i[0], d.j[1] - d.i[1], d.j[2] - d.i[2]).normalize();
+  const ey = Math.abs(ex.z) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-ex.z * ex.x, -ex.z * ex.y, 1 - ex.z * ex.z).normalize();
+  return [ex, ey, new THREE.Vector3().crossVectors(ex, ey)];
+}
+const T3 = v => new THREE.Vector3(v.x, v.z, -v.y);   // user (x,y,z) vector -> three.js
 function memberBox(d) {
+  if (state.result.fr.free) {   // oriented box centred on the member axis: x along, y (local) = depth, z (local) = width
+    const [ex, ey, ez] = memberFrame(d), col = d.kind === "column";
+    const g = new THREE.BoxGeometry(d.length, col ? d.b : d.h, col ? d.h : d.b);
+    const m4 = new THREE.Matrix4().makeBasis(T3(ex), T3(ey), T3(ez)); g.applyMatrix4(m4);
+    return [g, toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2))];
+  }
   if (d.kind === "column") return [new THREE.BoxGeometry(d.b, d.length, d.h), toThree([d.i[0], d.i[1], (d.i[2] + d.j[2]) / 2])];
   const ci = colAt(d.i), cj = colAt(d.j), ax = d.kind === "beam_x" ? 0 : 1;
   const a0 = d.i[ax] + ci[ax] / 2, a1 = d.j[ax] - cj[ax] / 2, Lc = Math.max(a1 - a0, 0.05), mid = d.i.slice();
@@ -2187,7 +2485,13 @@ function buildScene() {
   if (fe) buildFE(); else V.group.add(rebarMesh(V.showAll ? Object.keys(design) : [sel].filter(Boolean)));
   V.slabs = new THREE.Group();
   const tt = (state.cfgUsed.slab || {}).thickness || 0.15, sm = new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.08 : 0.18, depthWrite: false });
-  for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
+  if (fr.free) for (const pn of fr.panels) {
+    const P = pn.nodes.map(k => toThree(fr.nodes[k].p)), pos = [];
+    for (let k = 1; k < P.length - 1; k++) for (const q of [P[0], P[k], P[k + 1]]) pos.push(q.x, q.y, q.z);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    V.slabs.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.12 : 0.25, side: THREE.DoubleSide, depthWrite: false })));
+  }
+  if (!fr.free) for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
     if (fr.omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
     const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy], m = new THREE.Mesh(new THREE.BoxGeometry(lx, tt, ly), sm);
     m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - tt / 2])); V.slabs.add(m);
@@ -2218,7 +2522,17 @@ function renderContour(info) {
   box.replaceChildren(head, bar, el("div", info.foot, "cfoot"));
 }
 function lineSeg(pts, color, opacity = 1) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
+function buildDimsFree() {
+  const { fr } = state.result, [x0, x1] = fr.xs, [y0, y1] = fr.ys, zs = fr.zs, z0 = zs[0], z1 = zs[zs.length - 1], off = 0.06 * modelSize() + 0.8, seg = [], P = (x, y, z) => toThree([x, y, z]);
+  seg.push(P(x0, y0 - off, z0), P(x1, y0 - off, z0), P(x0 - off, y0, z0), P(x0 - off, y1, z0), P(x1 + off, y0, z0), P(x1 + off, y0, z1));
+  for (const [a, b] of [[P(x0, y0 - off * 1.2, z0), P(x0, y0 - off * 0.8, z0)], [P(x1, y0 - off * 1.2, z0), P(x1, y0 - off * 0.8, z0)], [P(x0 - off * 1.2, y0, z0), P(x0 - off * 0.8, y0, z0)], [P(x0 - off * 1.2, y1, z0), P(x0 - off * 0.8, y1, z0)]]) seg.push(a, b);
+  addLabel(P((x0 + x1) / 2, y0 - off, z0), "Lx " + fmt(x1 - x0, 2), "dim"); addLabel(P(x0 - off, (y0 + y1) / 2, z0), "Ly " + fmt(y1 - y0, 2), "dim"); addLabel(P(x1 + off, y0, (z0 + z1) / 2), "H " + fmt(z1 - z0, 2), "dim");
+  const step = Math.max(1, Math.ceil(zs.length / 10));
+  zs.forEach((z, k) => { if (k % step && k !== zs.length - 1) return; seg.push(P(x1 + off * 0.85, y0, z), P(x1 + off * 1.15, y0, z)); addLabel(P(x1 + off * 1.6, y0, z), (z >= 0 ? "+" : "") + z.toFixed(3), "dim"); });
+  V.group.add(lineSeg(seg, new THREE.Color("#2f7d4f"), 0.9));
+}
 function buildDims() {
+  if (state.result.fr.free) return buildDimsFree();
   const { fr } = state.result, xs = fr.xs, ys = fr.ys, zs = fr.zs, off = 0.06 * modelSize() + 0.8, seg = [];
   const P = (x, y, z) => toThree([x, y, z]), tick = off * 0.15, yd = ys[0] - off, xd = xs[0] - off, xr = xs[xs.length - 1] + off;
   seg.push(P(xs[0], yd, 0), P(xs[xs.length - 1], yd, 0));
@@ -2237,14 +2551,15 @@ function buildFE() {
   for (const d of Object.values(design)) segs.push(toThree(d.i), toThree(d.j));
   V.group.add(lineSeg(segs, C3("--ink"), 0.55));
   const sg = new THREE.BoxGeometry(0.35, 0.12, 0.35), sm = new THREE.MeshStandardMaterial({ color: C3("--muted") });
-  for (const n of res.nodeList) if (n.fixed) { const m = new THREE.Mesh(sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, -0.06, 0)); V.group.add(m); }
+  const pg = new THREE.SphereGeometry(0.22, 12, 8);
+  for (const n of res.nodeList) if (n.support) { const m = new THREE.Mesh(n.support === "pinned" ? pg : sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, n.support === "pinned" ? 0 : -0.06, 0)); V.group.add(m); }
   const type = state.diag, size = modelSize(), k = Math.pow(2, state.dscale);
   if (type === "D") return buildDeformed(size * 0.05 * k);
   if (type === "N") return buildAxial();
   const items = [];
   for (const d of Object.values(design)) {
     const R = res.elem[d.name].R;
-    const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? [0, 0, -1] : [0, 0, 1]]];
+    const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? R[1].map(v => -v) : R[1]]];
     for (const [key, dir] of parts) items.push({ d, dir, dg: diagram(d.name, key) });
   }
   let lo = Infinity, hi = -Infinity, mx = null, mn = null;
@@ -2286,7 +2601,7 @@ function buildDeformed(target) {
   const { design, res, fr } = state.result, m = res.meta;
   let cname = state.combo; if (cname === "ENV") cname = Object.keys(m.sls)[0] || Object.keys(m.combos)[0];
   const fac = comboFactors(cname), Dg = {};
-  for (const n of res.nodeList) Dg[n.key] = n.fixed ? [0, 0, 0] : [0, 1, 2].map(k => Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0));
+  for (const n of res.nodeList) Dg[n.key] = [0, 1, 2].map(k => n.dof && n.dof[k] != null ? Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0) : 0);
   const shapes = []; let umax = 1e-12, best = null;
   for (const d of Object.values(design)) {
     const e = res.elem[d.name], R = e.R, ui = Dg[fr.members[d.name].ni.join("_")], uj = Dg[fr.members[d.name].nj.join("_")];
@@ -2389,10 +2704,12 @@ function table(heads, rows, onRow) {
   for (const r of rows) { const tr = el("tr", null, r.fail ? "fail" : ""); r.cells.forEach((c, k) => tr.append(el("td", c, k > 0 ? "mono" : ""))); if (onRow) tr.addEventListener("click", () => onRow(r)); body.append(tr); }
   tb.append(th, body); const w = el("div", null, "tablewrap"); w.append(tb); return w;
 }
-const kindName = d => t(d.kind === "column" ? "kind.col" : d.kind === "beam_x" ? "kind.bx" : "kind.by");
+const kindName = d => t(d.reclass ? "kind.strut" : d.kind === "column" ? "kind.col" : d.kind === "beam_x" ? "kind.bx" : d.kind === "beam_y" ? "kind.by" : "kind.beam");
 const comboLabel = () => state.combo === "ENV" ? t("v.env") : state.combo;
 function renderSubtabs() {
-  $("subtabs").replaceChildren(...SUBS[state.step].map(k => { const b = el("button", t("sub." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(state.sub[state.step] === k)); b.addEventListener("click", () => { state.sub[state.step] = k; renderSubtabs(); renderPane(); }); return b; }));
+  const subs = SUBS[state.step].filter(k => !(k === "frame" && state.result && state.result.fr.free));
+  if (!subs.includes(state.sub[state.step])) state.sub[state.step] = subs[0];
+  $("subtabs").replaceChildren(...subs.map(k => { const b = el("button", t("sub." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(state.sub[state.step] === k)); b.addEventListener("click", () => { state.sub[state.step] = k; renderSubtabs(); renderPane(); }); return b; }));
 }
 function renderPane() {
   if (!state.result) return;
@@ -2607,6 +2924,7 @@ function scaleChoice() { const v = document.querySelector("input[name=scale]:che
 function currentModelBrief() {
   if (!state.cfgUsed || state.isExample) return "";
   const c = state.cfgUsed, sp = a => a.slice(1).map((v, i) => +(v - a[i]).toFixed(3)), mm = s => ({ b: Math.round(s.b * 1000), h: Math.round(s.h * 1000) });
+  if (c.type === "free") return JSON.stringify({ template: state.base.template || "free3d", params: state.base.tplParams || null, nodes: c.nodes.length <= 120 ? c.nodes : c.nodes.length + " nodes", members: c.members.length <= 200 ? c.members.map(m => [m.i, m.j, m.role, Math.round(m.b * 1000), Math.round(m.h * 1000)]) : c.members.length + " members" });
   return JSON.stringify({ template: state.base.template || "custom", params: state.base.tplParams || null, x_spans: sp(c.grid.x), y_spans: sp(c.grid.y), storey_heights: sp(c.grid.levels), column: mm(c.sections.column), beam_x: mm(c.sections.beam_x), beam_y: mm(c.sections.beam_y), omit: c.omit });
 }
 const LANG_NAME = { zh: "Simplified Chinese", en: "English", fr: "French" };
@@ -2630,10 +2948,26 @@ function sizeRule(b, roundToMetre) {
   return { k, L, rounded: !!roundToMetre, note: t("size.note", { l: fmt(L, 1) }) + (roundToMetre ? t("size.scaled", { k: fmt(k, 2) }) : "") };
 }
 
+function sizeRuleFree(b, roundToMetre) {
+  const M = b.model, ext = a => Math.max(...M.nodes.map(n => n[a])) - Math.min(...M.nodes.map(n => n[a]));
+  const L0 = Math.max(ext(1), ext(2), ext(3)); let k = 1;
+  if (L0 < 10) { k = 10 / Math.max(L0, 1e-6); roundToMetre = true; }
+  if (k !== 1 || roundToMetre) {
+    const q = v => roundToMetre ? Math.round(v * k) : +(v * k).toFixed(3), seen = {}, alias = {};
+    const nodes = [];
+    for (const [id, x, y, z] of M.nodes) { const c = [q(x), q(y), q(z)], key = c.join(","); if (seen[key]) alias[id] = seen[key]; else { seen[key] = id; alias[id] = id; nodes.push([id, ...c]); } }
+    M.nodes = nodes; const A = id => alias[id] || id;
+    M.members = M.members.map(m => Object.assign({}, m, { i: A(m.i), j: A(m.j) })).filter(m => m.i !== m.j);
+    M.panels = (M.panels || []).map(p => ({ ...p, nodes: [...new Set(p.nodes.map(A))] })).filter(p => p.nodes.length >= 3);
+    M.supports = (M.supports || []).map(([id, ty]) => [A(id), ty]);
+  }
+  const L = Math.max(ext(1), ext(2), ext(3));
+  return { k, L, note: t("size.note", { l: fmt(L, 1) }) + (roundToMetre ? t("size.scaled", { k: fmt(k, 2) }) : "") };
+}
 // ---- templates
 function applyTemplate(id, params, aiNotes) {
   const b = TPL.generate(id, params, LANG);
-  const sz = sizeRule(b, false);
+  const sz = b.type === "free" ? sizeRuleFree(b, false) : sizeRule(b, false);
   b.aiNotes = aiNotes || []; b.sizeNote = sz.note;
   b.assumptions = b.assumptions.concat(b.aiNotes, [sz.note]);
   state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
@@ -2650,9 +2984,9 @@ function renderTplParams() {
   card.hidden = false; $("tplName").textContent = TPL.NAME[id][LANG];
   const p = state.base.tplParams, box = $("tplFields");
   box.replaceChildren(...Object.keys(TPL.T[id].params).map(k => {
-    const f = el("div", null, "field" + (Array.isArray(p[k]) && !["col", "beam_x", "beam_y", "beam_main"].includes(k) ? " full" : "")), lab = el("label", TPL.PL[k][LANG]), inp = el("input");
+    const f = el("div", null, "field" + (Array.isArray(p[k]) && !["col", "beam_x", "beam_y", "beam_main", "arch", "leg"].includes(k) ? " full" : "")), lab = el("label", TPL.PL[k][LANG]), inp = el("input");
     inp.id = "tp_" + k; lab.htmlFor = inp.id; inp.dataset.key = k;
-    if (["col", "beam_x", "beam_y", "beam_main"].includes(k)) { inp.type = "text"; inp.value = `${p[k][0]}×${p[k][1]}`; }
+    if (["col", "beam_x", "beam_y", "beam_main", "arch", "leg"].includes(k)) { inp.type = "text"; inp.value = `${p[k][0]}×${p[k][1]}`; }
     else if (Array.isArray(p[k])) { inp.type = "text"; inp.value = TPL.fmtList(p[k]); }
     else { inp.type = "number"; inp.step = k === "ag" ? "0.01" : "any"; inp.value = p[k]; }
     inp.addEventListener("input", () => { clearTimeout(state.tplTimer); state.tplTimer = setTimeout(() => applyTemplate(id, readTplParams(), state.base.aiNotes), 400); });
@@ -2695,9 +3029,10 @@ RULES
 - Fill template parameters: written dimensions first and exactly; then counts × a typical module; then the template defaults. Give spans as full lists.
 - Overall size: the longest of length, width and height must be at least 10 m. Objects, furniture and sketches of objects are scaled up${scale ? " by EXACTLY ×" + scale : " automatically"}, and every span and storey height is then rounded to whole metres.
 - Eurocode is used; do not choose a design code.
+- For "free3d" (structures that are not orthogonal grids: inclined legs, arches, curved or radial plans, towers, irregular shapes, objects with slanted parts) give the members directly in "free": nodes [[id,x,y,z]] in metres (z up, ground at 0), members [[i,j,role,b_mm,h_mm]] with role "beam" | "column" | "auto", panels [[node ids around a floor or deck]], supports [[id,"fixed"|"pinned"]] (default: all ground nodes fixed). At most 400 nodes and 800 members; every member must reach a support through other members.
 - For "custom" fill: x_spans, y_spans, storey_heights (m), column/beam_x/beam_y {b,h} (mm), slab_mm, omit_columns / omit_beams_x / omit_beams_y / omit_panels as [ix,iy,iz] (column C{ix}_{iy}_{iz} sits below level iz), live_kPa, roof_live_kPa, facade_kN_m, is_building, scale_factor.
 Reply with ONE JSON object only; "assumptions" in ${LANG_NAME[LANG]}:
-{"template":"id","params":{},"custom":null,"confidence":"low|medium|high","assumptions":["one short sentence each: what was read, which values were written vs estimated, scale factor"]}`;
+{"template":"id","params":{},"custom":null,"free":null,"confidence":"low|medium|high","assumptions":["one short sentence each: what was read, which values were written vs estimated, scale factor"]}`;
 }
 function renderReading(r) {
   const box = $("reading"); if (!r) { box.hidden = true; return; }
@@ -2707,6 +3042,25 @@ function renderReading(r) {
   sec(t("rd.texts"), (r.texts || []).map(x => `${String(x.text).slice(0, 60)} → ${String(x.meaning || "").slice(0, 100)}`));
   sec(t("rd.dims"), (r.dimensions || []).map(x => `${String(x.item).slice(0, 60)}: ${fmt(+x.value_m, 2)} m (${t("rd.src." + (["written", "measured", "estimated"].includes(x.source) ? x.source : "estimated"))})`));
   sec(t("rd.feats"), (r.features || []).map(x => String(x).slice(0, 80)));
+}
+function applyFreeModel(f, notes, reading) {
+  const num = v => isFinite(+v) ? +v : NaN;
+  const nodes = (Array.isArray(f.nodes) ? f.nodes : []).slice(0, 400).filter(n => Array.isArray(n) && n.length >= 4 && [1, 2, 3].every(k => isFinite(num(n[k])))).map(n => [String(n[0]), num(n[1]), num(n[2]), num(n[3])]);
+  const ids = new Set(nodes.map(n => n[0]));
+  const sec = v => Math.round(Math.min(Math.max(num(v) || 400, 150), 5000) / 50) * 50 / 1000;
+  const members = (Array.isArray(f.members) ? f.members : []).slice(0, 800).filter(m => Array.isArray(m) && ids.has(String(m[0])) && ids.has(String(m[1]))).map((m, k) => ({ id: "M" + (k + 1), i: String(m[0]), j: String(m[1]), role: ["beam", "column"].includes(m[2]) ? m[2] : "auto", b: sec(m[3]), h: sec(m[4] || m[3]) }));
+  if (nodes.length < 2 || !members.length) throw { key: "ai.empty" };
+  const panels = (Array.isArray(f.panels) ? f.panels : []).filter(p => Array.isArray(p) && p.length >= 3 && p.every(k => ids.has(String(k)))).slice(0, 400).map(p => ({ nodes: p.map(String) }));
+  const supports = (Array.isArray(f.supports) ? f.supports : []).filter(s => Array.isArray(s) && ids.has(String(s[0]))).map(s => [String(s[0]), s[1] === "pinned" ? "pinned" : "fixed"]);
+  const b0 = state.base, b = {
+    type: "free", template: null, project: t("ai.freeName"), code: null, model: { nodes, members, panels, supports },
+    sections: b0.sections, slab: { thickness: 0.2 }, omit: [], omit_panels: [], member_overrides: {},
+    loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.0, live_kPa: 3, roof_live_kPa: 1, facade_line_kN_m: 0 }, lateral: Object.assign({}, b0.lateral), aiNotes: notes || []
+  };
+  const scaled = (reading && reading.is_building === false) || scaleChoice() > 1;
+  const sz = sizeRuleFree(b, scaled); b.sizeNote = sz.note; b.assumptions = b.aiNotes.concat([sz.note]);
+  state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
+  $("tplSel").value = "free3d"; writeForm(b); renderTplParams(); runNow();
 }
 function applyFree(o, notes) {
   const c = o || {}, nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v) && v > 0).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
@@ -2752,7 +3106,8 @@ async function runAI() {
     notes.push(...(Array.isArray(o && o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 10));
     notes.push(t("ai.conf", { c: t("ai.c." + (["low", "medium", "high"].includes(o && o.confidence) ? o.confidence : "none")) }));
     const id = o && TPL.T[o.template] ? o.template : null;
-    if (id) { notes.unshift(t("ai.tplUsed", { n: TPL.NAME[id][LANG] })); applyTemplate(id, o.params || {}, notes); }
+    if (o && o.template === "free3d" && o.free) applyFreeModel(o.free, notes, reading);
+    else if (id) { notes.unshift(t("ai.tplUsed", { n: TPL.NAME[id][LANG] })); applyTemplate(id, o.params || {}, notes); }
     else applyFree((o && (o.custom || o.params)) || o, notes);
     setStatus("aiStatus", "ai.done"); setStep("fe");
   } catch (e) {
@@ -2792,7 +3147,7 @@ function wire() {
   $("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runAI(); } });
   $("btnAI").addEventListener("click", runAI);
   // choosing a template loads its default parametric model at once; "auto" and "custom" leave the choice to recognition
-  $("tplSel").addEventListener("change", e => { const id = e.target.value; if (id !== "auto" && id !== "custom") applyTemplate(id, {}, []); });
+  $("tplSel").addEventListener("change", e => { const id = e.target.value; if (!["auto", "custom", "free3d"].includes(id)) applyTemplate(id, {}, []); });
   $("tplReset").addEventListener("click", () => { const id = state.base.template; if (id) applyTemplate(id, {}, state.base.aiNotes); });
   $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
   $("btnMic").addEventListener("click", toggleMic);

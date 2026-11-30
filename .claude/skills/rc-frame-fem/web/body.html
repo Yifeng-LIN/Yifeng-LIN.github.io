@@ -67,15 +67,16 @@
       <h2 id="h-geo"><span class="step">⌗</span><span data-i18n="geo.title"></span> <span class="tag-example" id="exampleTag" data-i18n="geo.example"></span></h2>
       <div class="grid2">
         <div class="field full"><label for="proj" data-i18n="geo.name"></label><input id="proj" type="text"></div>
-        <div class="field full"><label for="spx"><span data-i18n="geo.spx"></span> <span class="unit" data-i18n="geo.unitList"></span></label><input id="spx" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="spy"><span data-i18n="geo.spy"></span> <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="sth"><span data-i18n="geo.sth"></span> <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
-        <div class="field full"><label for="omit"><span data-i18n="geo.omit"></span> <span class="unit" data-i18n="geo.omitHint"></span></label><input id="omit" type="text" data-i18n-ph="geo.none"></div>
+        <p class="note full" id="freeInfo" hidden></p>
+        <div class="field full gridonly"><label for="spx"><span data-i18n="geo.spx"></span> <span class="unit" data-i18n="geo.unitList"></span></label><input id="spx" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="spy"><span data-i18n="geo.spy"></span> <span class="unit">m</span></label><input id="spy" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="sth"><span data-i18n="geo.sth"></span> <span class="unit">m</span></label><input id="sth" type="text" inputmode="decimal"></div>
+        <div class="field full gridonly"><label for="omit"><span data-i18n="geo.omit"></span> <span class="unit" data-i18n="geo.omitHint"></span></label><input id="omit" type="text" data-i18n-ph="geo.none"></div>
       </div>
       <div class="grid3" style="margin-top:8px">
-        <div class="field"><label for="colb"><span data-i18n="geo.col"></span> <span class="unit">b×h mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
-        <div class="field"><label for="bxs"><span data-i18n="geo.bx"></span> <span class="unit">b×h</span></label><input id="bxs" type="text" inputmode="numeric"></div>
-        <div class="field"><label for="bys"><span data-i18n="geo.by"></span> <span class="unit">b×h</span></label><input id="bys" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="colb"><span data-i18n="geo.col"></span> <span class="unit">b×h mm</span></label><input id="colb" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="bxs"><span data-i18n="geo.bx"></span> <span class="unit">b×h</span></label><input id="bxs" type="text" inputmode="numeric"></div>
+        <div class="field gridonly"><label for="bys"><span data-i18n="geo.by"></span> <span class="unit">b×h</span></label><input id="bys" type="text" inputmode="numeric"></div>
         <div class="field"><label for="slab"><span data-i18n="geo.slab"></span> <span class="unit">mm</span></label><input id="slab" type="number" step="10" min="80"></div>
         <div class="field"><label for="code" data-i18n="geo.code"></label><select id="code"><option value="EC2">Eurocode 2</option><option value="GB50010">GB 50010</option></select></div>
         <div class="field"><label for="conc" data-i18n="geo.conc"></label><select id="conc"></select></div>

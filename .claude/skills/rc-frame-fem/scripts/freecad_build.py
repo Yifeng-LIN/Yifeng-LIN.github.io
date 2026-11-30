@@ -34,6 +34,7 @@ levels = [z * M for z in D["grid"]["levels"]]
 xs = [x * M for x in D["grid"]["x"]]
 ys = [y * M for y in D["grid"]["y"]]
 t_slab = D.get("slab", {}).get("thickness", 0.15) * M
+FREE = D.get("type") == "free"   # free 3D model: arbitrary member directions, polygon slab panels
 
 doc = App.newDocument("RC_Frame")
 g_conc = doc.addObject("App::DocumentObjectGroup", "Concrete")
@@ -128,7 +129,7 @@ def spacing_positions(L, s_end, s_mid, end_len, start=50.0):
 
 
 # ------------------------------------------------------------------ columns
-for n, d in members.items():
+for n, d in ([] if FREE else members.items()):
     if d["kind"] != "column":
         continue
     b, h = d["b"] * M, d["h"] * M
@@ -163,7 +164,7 @@ for n, d in members.items():
     colour(r, (0.70, 0.15, 0.12))
 
 # -------------------------------------------------------------------- beams
-for n, d in members.items():
+for n, d in ([] if FREE else members.items()):
     if d["kind"] == "column":
         continue
     b, h = d["b"] * M, d["h"] * M
@@ -240,9 +241,59 @@ for n, d in members.items():
     g_reb.addObject(r)
     colour(r, (0.70, 0.15, 0.12))
 
+
+# -------------------------------------------------------------------- free 3D members and panels
+if FREE:
+    nodes = {k: V(x * M, y * M, z * M) for k, x, y, z in D.get("nodes", [])}
+    for n, d in members.items():
+        pi, pj = p3(d["i"]), p3(d["j"])
+        ex = pj - pi
+        L = ex.Length
+        ex.normalize()
+        if abs(ex.z) > 0.999:
+            ey = V(1, 0, 0)
+        else:
+            ey = V(-ex.z * ex.x, -ex.z * ex.y, 1 - ex.z * ex.z)
+            ey.normalize()
+        ez = ex.cross(ey)
+        col = d["kind"] == "column"
+        wy, wz = (d["b"] * M, d["h"] * M) if col else (d["h"] * M, d["b"] * M)
+        box = Part.makeBox(L, wy, wz, V(0, -wy / 2, -wz / 2))
+        mat = App.Matrix(ex.x, ey.x, ez.x, pi.x, ex.y, ey.y, ez.y, pi.y, ex.z, ey.z, ez.z, pi.z, 0, 0, 0, 1)
+        box = box.transformGeometry(mat)
+        obj = doc.addObject("Part::Feature", ("Col_" if col else "Beam_") + n)
+        obj.Shape = box
+        obj.Label = f"{d['mark']}_{n}"
+        g_conc.addObject(obj)
+        colour(obj, (0.82, 0.80, 0.74), 0)
+        if DETAIL.get(n):
+            r = doc.addObject("Part::Feature", f"Rebar_{n}")
+            r.Shape = Part.makeCompound(detailed_shapes(DETAIL[n]))
+            r.Label = f"Rebar_{d['mark']}_{n}"
+            g_reb.addObject(r)
+            colour(r, (0.70, 0.15, 0.12))
+    for k, pn in enumerate(D.get("panels") or []):
+        pts = [nodes[q] for q in pn["nodes"] if q in nodes]
+        t_p = pn.get("t", D.get("slab", {}).get("thickness", 0.15)) * M
+        solids = []
+        for a in range(1, len(pts) - 1):        # triangle fan: works for non-planar panels (domes)
+            try:
+                face = Part.Face(Part.makePolygon([pts[0], pts[a], pts[a + 1], pts[0]]))
+                nrm = face.normalAt(0, 0)
+                if nrm.z < 0:
+                    nrm = nrm * -1
+                solids.append(face.extrude(nrm * -t_p))
+            except Exception:
+                pass
+        if solids:
+            o = doc.addObject("Part::Feature", f"Slab_{k + 1}")
+            o.Shape = Part.makeCompound(solids)
+            g_slab.addObject(o)
+            colour(o, (0.75, 0.80, 0.85), 60)
+
 # -------------------------------------------------------------------- slabs
 omit = set(tuple(p) for p in D.get("omit_panels", []))
-for iz in range(1, len(levels)):
+for iz in (range(0) if FREE else range(1, len(levels))):
     for iy in range(len(ys) - 1):
         for ix in range(len(xs) - 1):
             if (ix, iy, iz) in omit:
