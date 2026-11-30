@@ -169,6 +169,10 @@ const DET = (() => {
     let x = 50; while (x <= Lc - 50 + 1e-6) { offs.push(ci / 2 + x); x += (st.end_len > 0 && (x < st.end_len || x > Lc - st.end_len)) ? st.s_end : st.s_mid; }
     const path0 = map2D(proto, pq => Pt(0, pq[0], pq[1] + h / 2));
     bars.push({ role: "stirrup", d: dst, shape: "51", path: path0, len: pathLen(path0), copies: { dir: e, offsets: offs } });
+    if ((st.legs || 2) >= 4) { // inner closed link for 4-leg stirrups (wide beams), same hooks and mandrel
+      const aIn = Math.max(a2 / 3, Rs + 1), inner = map2D(link2D(aIn, c2, Rs, ext), pq => Pt(0, pq[0], pq[1] + h / 2));
+      bars.push({ role: "stirrup", d: dst, shape: "51", path: inner, len: pathLen(inner), copies: { dir: e, offsets: offs } });
+    }
     // ---- checks
     chk("cover", R.refCover, Math.max(R.cmin, dst), cover, cover >= Math.max(R.cmin, dst) - 1e-6);
     const clearOf = (nBars, dd) => nBars > 1 ? (b - 2 * (cover + dst) - nBars * dd) / (nBars - 1) : Infinity;

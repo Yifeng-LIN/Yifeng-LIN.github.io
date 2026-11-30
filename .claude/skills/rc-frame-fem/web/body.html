@@ -49,9 +49,18 @@
             <label><input type="radio" name="scale" value="custom"><span>×</span><input id="scaleCustom" type="number" min="1" max="500" step="1" value="30" aria-label="custom scale"></label>
           </div>
         </div>
+        <div class="field tplrow"><label for="tplSel" data-i18n="in.tpl"></label><select id="tplSel"></select></div>
         <div class="status" id="aiStatus" aria-live="polite"></div>
       </div>
+      <details class="reading" id="reading" hidden><summary data-i18n="rd.title"></summary><div id="readingBody"></div></details>
       <ul class="assume" id="assume"></ul>
+    </section>
+
+    <section class="card" id="tplCard" aria-labelledby="h-tpl" hidden>
+      <h2 id="h-tpl"><span class="step">T</span><span data-i18n="tpl.title"></span></h2>
+      <p class="note" id="tplName"></p>
+      <div class="grid2" id="tplFields"></div>
+      <div class="btns" style="margin-top:8px"><button type="button" id="tplReset" data-i18n="tpl.reset"></button></div>
     </section>
 
     <section class="card" aria-labelledby="h-geo">

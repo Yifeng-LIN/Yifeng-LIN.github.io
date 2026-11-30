@@ -51,18 +51,18 @@ function fillMatSelects(code, conc, steel) {
   document.querySelectorAll("[data-ec]").forEach(e => e.hidden = code !== "EC2");
   document.querySelectorAll("[data-gb]").forEach(e => e.hidden = code === "EC2");
 }
-const list = s => String(s).split(/[,，;\s]+/).map(Number).filter(v => isFinite(v) && v > 0);
+const list = s => TPL.parseList(s);
 const bxh = (s, def) => { const m = String(s).match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)/); return m ? { b: +m[1] / 1000, h: +m[2] / 1000 } : def; };
 const sbxh = o => `${Math.round(o.b * 1000)}×${Math.round(o.h * 1000)}`;
 const projName = b => typeof b.project === "object" ? b.project[LANG] : b.project;
 
 function writeForm(b) {
   $("proj").value = projName(b) || "";
-  $("spx").value = b.spans.x.join(", "); $("spy").value = b.spans.y.join(", "); $("sth").value = b.spans.h.join(", ");
+  $("spx").value = TPL.fmtList(b.spans.x); $("spy").value = TPL.fmtList(b.spans.y); $("sth").value = TPL.fmtList(b.spans.h);
   $("omit").value = (b.omit || []).join(", ");
   $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
   $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
-  $("code").value = b.code; fillMatSelects(b.code, b.concrete, b.steel);
+  const code = b.code || $("code").value || "EC2"; $("code").value = code; fillMatSelects(code, b.concrete, b.steel);
   const L = b.loads; $("fin").value = L.finishes_kPa; $("live").value = L.live_kPa; $("rfin").value = L.roof_finishes_kPa; $("rlive").value = L.roof_live_kPa; $("fac").value = L.facade_line_kN_m;
   const la = b.lateral; document.querySelector(`input[name=lat][value=${la.type || "seismic"}]`).checked = true;
   $("ag").value = la.ag_g ?? 0.1; $("qf").value = la.q ?? 3.9; $("amax").value = String(la.alpha_max ?? 0.08); $("wq").value = la.q_kPa ?? 0.8; $("wcf").value = la.Cf ?? 1.3;
@@ -80,7 +80,7 @@ function syncLatUI() {
 function readForm() {
   const sx = list($("spx").value), sy = list($("spy").value), sh = list($("sth").value);
   if (!sx.length || !sy.length || !sh.length) throw { key: "err.spans" };
-  if (sx.length > 12 || sy.length > 12 || sh.length > 20) throw { key: "err.big" };
+  if (sx.length > 30 || sy.length > 12 || sh.length > 20) throw { key: "err.big" };
   const cum = a => a.reduce((o, v) => (o.push(+(o[o.length - 1] + v).toFixed(4)), o), [0]);
   const code = $("code").value, lat = document.querySelector("input[name=lat]:checked").value;
   const dirs = []; if ($("dx").checked) dirs.push("x"); if ($("dy").checked) dirs.push("y");
@@ -90,12 +90,13 @@ function readForm() {
     sections: { column: bxh($("colb").value, { b: .4, h: .4 }), beam_x: bxh($("bxs").value, { b: .3, h: .5 }), beam_y: bxh($("bys").value, { b: .3, h: .5 }) },
     omit: $("omit").value.split(/[,，;\s]+/).map(v => v.trim().toUpperCase()).filter(v => /^(C|BX|BY)\d+_\d+_\d+$/.test(v)),
     slab: { thickness: (+$("slab").value || 150) / 1000, omit_panels: state.base.omit_panels || [] },
+    member_overrides: JSON.parse(JSON.stringify(state.base.member_overrides || {})),
     loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
     lateral: { type: lat, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
     options: { cracked: true, gravity: $("grav").checked },
     assumptions: state.base.assumptions || []
   };
-  return { cfg, opts: { gravity: $("grav").checked, lateral: lat === "none" || !dirs.length ? "none" : lat, dirs, autoSize: $("auto").checked ? 4 : 0 } };
+  return { cfg, opts: { gravity: $("grav").checked, lateral: lat === "none" || !dirs.length ? "none" : lat, dirs, autoSize: $("auto").checked ? 6 : 0 } };
 }
 
 // ---------------------------------------------------------------- run
@@ -106,7 +107,7 @@ function runNow() {
     const { cfg, opts } = readForm();
     if (!opts.gravity && opts.lateral === "none") throw { key: "err.noLoad" };
     const t0 = performance.now(), work = JSON.parse(JSON.stringify(cfg)), out = RC.run(work, opts);
-    const fails = Object.values(out.design).filter(d => !d.ok).length, grown = Object.keys(work.member_overrides || {}).length;
+    const fails = Object.values(out.design).filter(d => !d.ok).length, grown = Object.keys(work.member_overrides || {}).length - Object.keys(cfg.member_overrides || {}).length;
     state.result = out; state.cfgUsed = work; state.opts = opts; state.dwgCache = null;
     // stage 5: reinforcement detailing (code rules -> bent bars -> checks -> schedule)
     const P0 = RC.designPayload(work, out.fr, out.res, out.design); P0.mat = out.res.meta.mat;
@@ -126,7 +127,7 @@ function buildPipeline(cfg, opts, out, detail, ms) {
   const uFail = ds.filter(d => !d.ok).length;
   const inHash = RC.hash({ cfg, opts }), outHash = RC.hash({ d: RC.designPayload(cfg, fr, res, design), b: detail.summary });
   return { inHash, outHash, ms, stages: [
-    { id: "input", ok: true, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) },
+    { id: "input", ok: maxDim(fr) >= 10 - 1e-9, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) + " · " + t("pp.size", { l: fmt(maxDim(fr), 1) }) },
     { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
     { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
     { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
@@ -134,6 +135,7 @@ function buildPipeline(cfg, opts, out, detail, ms) {
     { id: "export", ok: true, info: t("pp.export", { h: outHash }) }
   ] };
 }
+const maxDim = fr => Math.max(fr.xs[fr.xs.length - 1] - fr.xs[0], fr.ys[fr.ys.length - 1] - fr.ys[0], fr.zs[fr.zs.length - 1] - fr.zs[0]);
 function renderPipeline() {
   const P = state.pipe, box = $("pipeline"); if (!P) return;
   box.replaceChildren(...P.stages.map((s, k) => {
@@ -395,11 +397,11 @@ function buildDeformed(target) {
   V.deformInfo = { combo: cname, amp };
   renderContour({ title: t("an.D"), sub: `${cname} · ${t("an.unit")} mm · ×${fmt(amp, 0)}`, lo: 0, hi: umax * 1000, dec: 2, foot: t("an.footD", { mx: fmt(umax * 1000, 2) }) });
 }
-function rebarSegments(name, perQuarter) {
+function rebarSegments(name, perQuarter, stride = 1) {
   const segs = [], det = state.detail.members[name]; if (!det) return segs;
   for (const bar of det.bars) {
     const pts = DET.polyline(bar.path, perQuarter), r = Math.max(bar.d / 2000, 0.005), ty = bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie" ? 1 : 0;
-    const offs = bar.copies ? bar.copies.offsets : [0], dir = bar.copies ? bar.copies.dir : [0, 0, 0];
+    const offs = bar.copies ? bar.copies.offsets.filter((_, i) => i % stride === 0) : [0], dir = bar.copies ? bar.copies.dir : [0, 0, 0];
     for (const o of offs) for (let k = 0; k < pts.length - 1; k++) {
       const A = pts[k], B = pts[k + 1];
       segs.push([[(A[0] + dir[0] * o) / 1000, (A[1] + dir[1] * o) / 1000, (A[2] + dir[2] * o) / 1000], [(B[0] + dir[0] * o) / 1000, (B[1] + dir[1] * o) / 1000, (B[2] + dir[2] * o) / 1000], r, ty]);
@@ -408,7 +410,11 @@ function rebarSegments(name, perQuarter) {
   return segs;
 }
 function rebarMesh(names) {
-  const pq = names.length > 3 ? 2 : 6, segs = []; for (const n of names) segs.push(...rebarSegments(n, pq));
+  // rendering budget: estimate segments, thin out repeated links/ties when the whole structure is shown (data stays complete)
+  const pq = names.length > 3 ? 2 : 6, segs = [];
+  let est = 0; for (const n of names) for (const b of (state.detail.members[n] || { bars: [] }).bars) est += (b.path.length + (pq * b.path.filter(s => s.t === "A").length)) * (b.copies ? b.copies.offsets.length : 1);
+  const stride = Math.max(1, Math.ceil(est / 250000)); V.rebarStride = stride;
+  for (const n of names) segs.push(...rebarSegments(n, pq, stride));
   const grp = new THREE.Group();
   for (const ty of [0, 1]) {
     const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
@@ -436,7 +442,8 @@ function renderLegend() {
   if (state.step === "fe") { $("legend").hidden = true; return; }
   const sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
   $("legend").hidden = false;
-  $("legend").replaceChildren(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
+  const thin = V.showAll && V.rebarStride > 1 ? [el("span", t("lg.thin", { k: V.rebarStride }))] : [];
+  $("legend").replaceChildren(...thin, sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
 }
 
 // ---------------------------------------------------------------- section SVG (rebar step)
@@ -694,61 +701,153 @@ function scaleChoice() { const v = document.querySelector("input[name=scale]:che
 function currentModelBrief() {
   if (!state.cfgUsed || state.isExample) return "";
   const c = state.cfgUsed, sp = a => a.slice(1).map((v, i) => +(v - a[i]).toFixed(3)), mm = s => ({ b: Math.round(s.b * 1000), h: Math.round(s.h * 1000) });
-  return JSON.stringify({ project: c.project, x_spans: sp(c.grid.x), y_spans: sp(c.grid.y), storey_heights: sp(c.grid.levels), column: mm(c.sections.column), beam_x: mm(c.sections.beam_x), beam_y: mm(c.sections.beam_y), omit: c.omit, code: c.code });
+  return JSON.stringify({ template: state.base.template || "custom", params: state.base.tplParams || null, x_spans: sp(c.grid.x), y_spans: sp(c.grid.y), storey_heights: sp(c.grid.levels), column: mm(c.sections.column), beam_x: mm(c.sections.beam_x), beam_y: mm(c.sections.beam_y), omit: c.omit });
 }
 const LANG_NAME = { zh: "Simplified Chinese", en: "English", fr: "French" };
-function buildPrompt(text, nImg, scale) {
-  const cur = currentModelBrief();
-  return `You are a structural engineer. Convert the user's input into a regular orthogonal-grid REINFORCED-CONCRETE FRAME model. Never refuse, and never answer "this is not a building".
 
-INPUT: ${nImg ? nImg + " image(s) attached (photos of buildings or objects, or hand-drawn sketches/plans)" : "no image"}${text ? "; user text (typed or dictated, any language): «" + text.replace(/[«»]/g, "") + "»" : ""}.
-${cur ? "CURRENT MODEL (if the user asks to change it, e.g. 'add a storey' or 'make the spans 6 m', return the full modified model; otherwise start a new one): " + cur : ""}
-
-HOW TO READ THE INPUT
-- Photo of a real building: count the storeys and use the window/door/pier rhythm for the spans. Scale from known sizes: door 2.1 m, sill 0.9 m, storey 2.8–3.3 m (shop ground floor 3.6–4.5 m), brick course ~60–75 mm, car ~4.5 m. When the depth is not visible, estimate it by building type.
-- Hand-drawn sketch or plan: read any written dimensions first. Otherwise make it realistic: straighten the lines onto an orthogonal grid, round spans to typical values (3–8 m) and storeys to 3.0–3.6 m, and give realistic member sizes.
-- Any other object (furniture, toy, sculpture, vehicle, plant, drawing…): estimate its real size, then scale it up${scale ? ` by a factor of EXACTLY ${scale}, i.e. multiply its real dimensions by ${scale} (clamp only if a span would leave 1.5–15 m)` : " so that its largest dimension is at least 8 m and every storey is at least 3 m"}. Map the load path: legs and posts become columns, rails and frames become beams, and seats, tops and shelves become floors/slabs. Remove the parts the object does not have with the omit lists (column C{ix}_{iy}_{iz} sits below level iz; iz=0 is the ground).
-- Text only: build what the text describes, with sensible defaults.
-- Every kept member must connect to a ground column. Approximate inclined or curved members by the nearest vertical or horizontal ones.
-
-LIMITS: spans 1.5–15 m in 0.1 m steps; at most 10 bays per direction; at most 15 storeys; storey height 2.4–8 m. Sections in multiples of 50 mm: beam h≈L/12 and b≈h/2 with b ≥ 250; columns ≥ 350×350 for 2–3 storeys and ≥ 400×400 for 4–6 storeys, larger above that. Live load: housing 2.0, office 2.5–3.0, shop or platform 3.5–5.0 kPa; roof 0.5–2.0. Façade line load in kN/m: brick 7–10, light wall 3–5, none 0–1.
-
-Reply with ONE JSON object only. Write "project" and every "assumptions" item in ${LANG_NAME[LANG]}:
-{"mode":"new|modify","input_kind":"photo|sketch|text|object","object":"what it is","is_building":true,"real_size_m":"e.g. 0.45x0.45x0.9","scale_factor":1,"project":"short name","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"omit_columns":[[0,0,2]],"omit_beams_x":[],"omit_beams_y":[],"omit_panels":[],"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 or GB50010 (use GB50010 when the site is clearly in China or the user asks for GB)","confidence":"low|medium|high","assumptions":["one short sentence each: scale reference, scale factor, how the skeleton maps to columns/beams/slabs, removed members"]}`;
+// ---- deterministic size rule: longest of length / width / height >= 10 m; when scaled, whole metres
+function sizeRule(b, roundToMetre) {
+  const sum = a => a.reduce((s, v) => s + v, 0), dims = () => [sum(b.spans.x), sum(b.spans.y), sum(b.spans.h)];
+  const L0 = Math.max(...dims()); let k = 1;
+  if (L0 < 10) { k = 10 / L0; roundToMetre = true; }
+  if (roundToMetre) {
+    b.spans.x = b.spans.x.map(v => Math.max(1, Math.round(v * k)));
+    b.spans.y = b.spans.y.map(v => Math.max(1, Math.round(v * k)));
+    b.spans.h = b.spans.h.map(v => Math.max(3, Math.round(v * k)));
+    let guard = 0;
+    while (Math.max(...dims()) < 10 && guard++ < 50) {      // rounding fell short: lengthen the largest span of the longest direction
+      const d = dims(), key = ["x", "y", "h"][d.indexOf(Math.max(...d))], arr = b.spans[key];
+      arr[arr.indexOf(Math.max(...arr))] += 1;
+    }
+  }
+  const L = Math.max(...dims());
+  return { k, L, rounded: !!roundToMetre, note: t("size.note", { l: fmt(L, 1) }) + (roundToMetre ? t("size.scaled", { k: fmt(k, 2) }) : "") };
 }
-function applyAI(o) {
-  if (!o || typeof o !== "object" || !o.x_spans) throw { key: "ai.noModel" };
-  const nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v)).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
-  const xs = nums(o.x_spans, 1.5, 15, 10), ys = nums(o.y_spans, 1.5, 15, 10), hs = nums(o.storey_heights, 2.4, 8, 15);
+
+// ---- templates
+function applyTemplate(id, params, aiNotes) {
+  const b = TPL.generate(id, params, LANG);
+  const sz = sizeRule(b, false);
+  b.aiNotes = aiNotes || []; b.sizeNote = sz.note;
+  b.assumptions = b.assumptions.concat(b.aiNotes, [sz.note]);
+  state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
+  $("tplSel").value = id; writeForm(b); renderTplParams(); runNow();
+}
+function renderTplSelect() {
+  const sel = $("tplSel"), cur = sel.value || "auto";
+  sel.replaceChildren(new Option(TPL.NAME.auto[LANG], "auto"), ...TPL.ORDER.map(([g, ids]) => { const og = document.createElement("optgroup"); og.label = TPL.GROUP[g][LANG]; ids.forEach(id => og.append(new Option(TPL.NAME[id][LANG], id))); return og; }));
+  sel.value = cur;
+}
+function renderTplParams() {
+  const id = state.base.template, card = $("tplCard");
+  if (!id || !TPL.T[id]) { card.hidden = true; return; }
+  card.hidden = false; $("tplName").textContent = TPL.NAME[id][LANG];
+  const p = state.base.tplParams, box = $("tplFields");
+  box.replaceChildren(...Object.keys(TPL.T[id].params).map(k => {
+    const f = el("div", null, "field" + (Array.isArray(p[k]) && !["col", "beam_x", "beam_y", "beam_main"].includes(k) ? " full" : "")), lab = el("label", TPL.PL[k][LANG]), inp = el("input");
+    inp.id = "tp_" + k; lab.htmlFor = inp.id; inp.dataset.key = k;
+    if (["col", "beam_x", "beam_y", "beam_main"].includes(k)) { inp.type = "text"; inp.value = `${p[k][0]}×${p[k][1]}`; }
+    else if (Array.isArray(p[k])) { inp.type = "text"; inp.value = TPL.fmtList(p[k]); }
+    else { inp.type = "number"; inp.step = k === "ag" ? "0.01" : "any"; inp.value = p[k]; }
+    inp.addEventListener("input", () => { clearTimeout(state.tplTimer); state.tplTimer = setTimeout(() => applyTemplate(id, readTplParams(), state.base.aiNotes), 400); });
+    f.append(lab, inp); return f;
+  }));
+}
+function readTplParams() { const o = {}; document.querySelectorAll("#tplFields input").forEach(i => { o[i.dataset.key] = i.value; }); return o; }
+
+// ---- two-stage recognition: (1) read the material literally, (2) map it onto a template; then deterministic generation
+function promptRead(text, nImg) {
+  return `You are reading engineering material for a structural model. Do NOT design anything yet; only read and extract.
+MATERIAL: ${nImg} image(s): photos, construction drawings (plans, elevations, sections) or hand sketches.${text ? " User text (typed or dictated, any language): «" + text.replace(/[«»]/g, "") + "»." : ""}
+STRUCTURE TYPES (id: recognition cues):
+${Object.entries(TPL.T).map(([id, t]) => `- ${id}: ${t.cues}`).join("\n")}
+- custom: furniture, objects or forms that match none of the above
+
+Extract exhaustively and literally:
+1. candidates: the 3 most likely type ids, each with a probability and the visible evidence.
+2. texts: every legible text exactly as written (axis labels such as 1 2 3 / A B C, dimension strings such as 6000, 7200, 3×8000, elevation marks such as ±0.000 or +13.700, titles, scale notes) and what each refers to.
+3. counts: storeys, bays along the long side, bays across, piers, spans, generating units, cranes.
+4. dimensions: {item, value_m, source: "written" | "measured" | "estimated", basis}. Prefer written values; convert mm to m.
+5. features: visible structural or plant components (turbine hall, boiler house, chimney, cooling tower, containment dome, crane, bunker bay, deck, piers, bearings, abutments, cantilevers, openings, roof type…).
+6. scale_refs: objects used for scale (door 2.1 m, person 1.7 m, car 4.5 m, truck, rail car, traffic lane 3.5 m…).
+7. kind: photo | drawing | sketch; is_building; object (what it is); real_size_m when it is not a building.
+Reply with ONE JSON object only, written in ${LANG_NAME[LANG]} for free text:
+{"candidates":[{"id":"","p":0.0,"why":""}],"texts":[{"text":"","meaning":""}],"counts":{},"dimensions":[{"item":"","value_m":0,"source":"written","basis":""}],"features":[""],"scale_refs":[""],"kind":"photo","is_building":true,"object":"","real_size_m":""}`;
+}
+function promptMap(text, reading, scale, forced) {
+  const cur = currentModelBrief();
+  return `You are a structural engineer turning a reading of the user's input into model parameters. Use only the reading and the user's text.
+READING: ${reading ? JSON.stringify(reading) : "none (text only)"}
+USER TEXT: ${text ? "«" + text.replace(/[«»]/g, "") + "»" : "none"}
+${forced ? "FORCED TEMPLATE: " + forced + " (use it unless the input clearly asks for something else)" : ""}
+${cur ? "CURRENT MODEL (if the user asks for a change such as 'add a storey' or 'spans 6 m', modify it; otherwise start a new one): " + cur : ""}
+TEMPLATES (id: cues. Parameters with their defaults; lists in metres, sections b×h in mm):
+${TPL.catalogue()}
+
+RULES
+- Pick the template whose cues fit best. Use "custom" only when no template fits (furniture, objects, unusual forms).
+- Fill template parameters: written dimensions first and exactly; then counts × a typical module; then the template defaults. Give spans as full lists.
+- Overall size: the longest of length, width and height must be at least 10 m. Objects, furniture and sketches of objects are scaled up${scale ? " by EXACTLY ×" + scale : " automatically"}, and every span and storey height is then rounded to whole metres.
+- Eurocode is used; do not choose a design code.
+- For "custom" fill: x_spans, y_spans, storey_heights (m), column/beam_x/beam_y {b,h} (mm), slab_mm, omit_columns / omit_beams_x / omit_beams_y / omit_panels as [ix,iy,iz] (column C{ix}_{iy}_{iz} sits below level iz), live_kPa, roof_live_kPa, facade_kN_m, is_building, scale_factor.
+Reply with ONE JSON object only; "assumptions" in ${LANG_NAME[LANG]}:
+{"template":"id","params":{},"custom":null,"confidence":"low|medium|high","assumptions":["one short sentence each: what was read, which values were written vs estimated, scale factor"]}`;
+}
+function renderReading(r) {
+  const box = $("reading"); if (!r) { box.hidden = true; return; }
+  box.hidden = false; const body = $("readingBody"); body.replaceChildren();
+  const sec = (title, items) => { if (!items || !items.length) return; body.append(el("div", title, "rtitle")); const ul = el("ul", null, "assume"); items.slice(0, 40).forEach(x => ul.append(el("li", x))); body.append(ul); };
+  sec(t("rd.cands"), (r.candidates || []).map(c => `${TPL.NAME[c.id] ? TPL.NAME[c.id][LANG] : String(c.id)} · ${Math.round((+c.p || 0) * 100)}% · ${String(c.why || "").slice(0, 160)}`));
+  sec(t("rd.texts"), (r.texts || []).map(x => `${String(x.text).slice(0, 60)} → ${String(x.meaning || "").slice(0, 100)}`));
+  sec(t("rd.dims"), (r.dimensions || []).map(x => `${String(x.item).slice(0, 60)}: ${fmt(+x.value_m, 2)} m (${t("rd.src." + (["written", "measured", "estimated"].includes(x.source) ? x.source : "estimated"))})`));
+  sec(t("rd.feats"), (r.features || []).map(x => String(x).slice(0, 80)));
+}
+function applyFree(o, notes) {
+  const c = o || {}, nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v) && v > 0).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
+  const xs = nums(c.x_spans, 0.01, 60, 30), ys = nums(c.y_spans, 0.01, 60, 12), hs = nums(c.storey_heights, 0.01, 60, 20);   // raw proportions; limits applied after scaling
   if (!xs.length || !ys.length || !hs.length) throw { key: "ai.empty" };
   const idx3 = a => Array.isArray(a) ? a.filter(q => Array.isArray(q) && q.length === 3 && q.every(v => Number.isInteger(+v) && +v >= 0)).map(q => q.map(Number)).slice(0, 400) : [];
-  const omit = [...idx3(o.omit_columns).filter(q => q[2] >= 1).map(q => `C${q[0]}_${q[1]}_${q[2]}`), ...idx3(o.omit_beams_x).map(q => `BX${q[0]}_${q[1]}_${q[2]}`), ...idx3(o.omit_beams_y).map(q => `BY${q[0]}_${q[1]}_${q[2]}`)];
-  const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.min(Math.max(+s.b, 200), 1500) / 1000, h: Math.min(Math.max(+s.h, 200), 2000) / 1000 } : def;
+  const omit = [...idx3(c.omit_columns).filter(q => q[2] >= 1).map(q => `C${q[0]}_${q[1]}_${q[2]}`), ...idx3(c.omit_beams_x).map(q => `BX${q[0]}_${q[1]}_${q[2]}`), ...idx3(c.omit_beams_y).map(q => `BY${q[0]}_${q[1]}_${q[2]}`)];
+  const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.round(Math.min(Math.max(+s.b, 200), 4000) / 50) * 50 / 1000, h: Math.round(Math.min(Math.max(+s.h, 200), 5000) / 50) * 50 / 1000 } : def;
   const num = (v, def, lo, hi) => v !== null && v !== "" && v !== undefined && isFinite(+v) ? Math.min(Math.max(+v, lo), hi) : def;
-  const code = o.code === "GB50010" ? "GB50010" : "EC2", b = state.base, head = [];
-  if (o.object) head.push(t("ai.object", { o: String(o.object).slice(0, 60), k: t("ai.kind." + (["photo", "sketch", "text", "object"].includes(o.input_kind) ? o.input_kind : "photo")) }) + (o.is_building === false ? t("ai.scaled", { s: String(o.real_size_m || "?").slice(0, 40), f: isFinite(+o.scale_factor) ? +(+o.scale_factor).toFixed(1) : "?" }) : ""));
-  state.base = {
-    project: String(o.project || "RC").slice(0, 60), code, concrete: code === "EC2" ? "C30/37" : "C30", steel: code === "EC2" ? "B500B" : "HRB400",
+  const b0 = state.base;
+  const b = {
+    template: null, project: t("ai.freeName"), code: null,
     spans: { x: xs, y: ys, h: hs },
-    sections: { column: sec(o.column, b.sections.column), beam_x: sec(o.beam_x, b.sections.beam_x), beam_y: sec(o.beam_y, b.sections.beam_y) },
-    slab: { thickness: num(o.slab_mm, 150, 100, 400) / 1000 }, omit, omit_panels: idx3(o.omit_panels),
-    loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: num(o.live_kPa, 2, 0, 10), roof_live_kPa: num(o.roof_live_kPa, 1, 0, 5), facade_line_kN_m: num(o.facade_kN_m, 8, 0, 25) },
-    lateral: Object.assign({}, b.lateral),
-    assumptions: head.concat((Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12)).concat([t("ai.conf", { c: t("ai.c." + (["low", "medium", "high"].includes(o.confidence) ? o.confidence : "none")) })])
+    sections: { column: sec(c.column, b0.sections.column), beam_x: sec(c.beam_x, b0.sections.beam_x), beam_y: sec(c.beam_y, b0.sections.beam_y) },
+    slab: { thickness: num(c.slab_mm, 150, 100, 600) / 1000 }, omit, omit_panels: idx3(c.omit_panels), member_overrides: {},
+    loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.0, live_kPa: num(c.live_kPa, 2.5, 0, 50), roof_live_kPa: num(c.roof_live_kPa, 1, 0, 20), facade_line_kN_m: num(c.facade_kN_m, 8, 0, 80) },
+    lateral: Object.assign({}, b0.lateral), aiNotes: notes || []
   };
-  state.isExample = false; state.fitted = false; state.selected = null;
-  writeForm(state.base);
-  if (!runNow() && (omit.length || state.base.omit_panels.length)) { state.base.omit = []; state.base.omit_panels = []; state.base.assumptions.push(t("ai.restored")); writeForm(state.base); runNow(); }
+  const scaled = c.is_building === false || (+c.scale_factor || 1) > 1 || scaleChoice() > 1;
+  const sz = sizeRule(b, scaled); b.sizeNote = sz.note;
+  b.spans.x = b.spans.x.map(v => Math.min(Math.max(v, 1), 60)); b.spans.y = b.spans.y.map(v => Math.min(Math.max(v, 1), 60)); b.spans.h = b.spans.h.map(v => Math.min(Math.max(v, 2.4), 60));
+  b.assumptions = b.aiNotes.concat([sz.note]);
+  state.base = b; state.isExample = false; state.fitted = false; state.selected = null;
+  $("tplSel").value = "custom"; writeForm(b); renderTplParams();
+  if (!runNow() && (omit.length || b.omit_panels.length)) { b.omit = []; b.omit_panels = []; b.assumptions.push(t("ai.restored")); writeForm(b); runNow(); }
 }
 async function runAI() {
   const text = $("prompt").value.trim().slice(0, 1500);
   if (!SAMPLE_FN || (!photos.length && !text)) return;
   aiCtl = new AbortController(); $("btnAI").disabled = true; $("btnStop").hidden = false;
-  setStatus("aiStatus", "ai.working");
+  const forced = $("tplSel").value !== "auto" ? $("tplSel").value : null;
   try {
-    const opts = { signal: aiCtl.signal, onText: ({ text: tx }) => setStatus("aiStatus", "ai.progress", { n: tx.length }) };
-    if (photos.length) opts.images = photos;
-    applyAI(await SAMPLE_FN.json(buildPrompt(text, photos.length, scaleChoice()), opts));
+    let reading = null;
+    if (photos.length) {
+      setStatus("aiStatus", "ai.read");
+      reading = await SAMPLE_FN.json(promptRead(text, photos.length), { images: photos, signal: aiCtl.signal, onText: ({ text: tx }) => setStatus("aiStatus", "ai.readP", { n: tx.length }) });
+      renderReading(reading);
+    } else renderReading(null);
+    setStatus("aiStatus", "ai.map");
+    const o = await SAMPLE_FN.json(promptMap(text, reading, scaleChoice(), forced), { signal: aiCtl.signal, onText: ({ text: tx }) => setStatus("aiStatus", "ai.mapP", { n: tx.length }) });
+    const notes = [];
+    if (reading && reading.object) notes.push(t("ai.object", { o: String(reading.object).slice(0, 60), k: t("ai.kind." + (["photo", "sketch", "drawing"].includes(reading.kind) ? reading.kind : "photo")) }) + (reading.is_building === false && reading.real_size_m ? t("ai.real", { s: String(reading.real_size_m).slice(0, 40) }) : ""));
+    notes.push(...(Array.isArray(o && o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 10));
+    notes.push(t("ai.conf", { c: t("ai.c." + (["low", "medium", "high"].includes(o && o.confidence) ? o.confidence : "none")) }));
+    const id = o && TPL.T[o.template] ? o.template : null;
+    if (id) { notes.unshift(t("ai.tplUsed", { n: TPL.NAME[id][LANG] })); applyTemplate(id, o.params || {}, notes); }
+    else applyFree((o && (o.custom || o.params)) || o, notes);
     setStatus("aiStatus", "ai.done"); setStep("fe");
   } catch (e) {
     const code = e && e.code, known = ["cancelled", "not_granted", "rate_limited", "image_rejected", "images_unavailable", "invalid_json", "refused", "session_expired"];
@@ -771,7 +870,8 @@ function toggleMic() {
 function wire() {
   document.querySelectorAll("input[name=lang]").forEach(r => r.addEventListener("change", () => {
     LANG = r.value; try { localStorage.setItem("rcLang", LANG); } catch {}
-    applyI18n(); if (state.isExample) { state.base.project = SAMPLE.project; $("proj").value = projName(state.base); }
+    applyI18n(); renderTplSelect(); if (state.isExample) { state.base.project = SAMPLE.project; $("proj").value = projName(state.base); }
+    if (state.base.template) { const g = TPL.generate(state.base.template, state.base.tplParams, LANG); state.base.assumptions = g.assumptions.concat(state.base.aiNotes || [], [state.base.sizeNote ? state.base.sizeNote : ""]).filter(Boolean); renderTplParams(); }
     renderAssumptions(); if (state.result) { state.dwgCache = null; runNow(); }
   }));
   $("btnCam").addEventListener("click", () => $("fileCam").click());
@@ -785,6 +885,9 @@ function wire() {
   $("prompt").addEventListener("input", renderThumbs);
   $("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runAI(); } });
   $("btnAI").addEventListener("click", runAI);
+  // choosing a template loads its default parametric model at once; "auto" and "custom" leave the choice to recognition
+  $("tplSel").addEventListener("change", e => { const id = e.target.value; if (id !== "auto" && id !== "custom") applyTemplate(id, {}, []); });
+  $("tplReset").addEventListener("click", () => { const id = state.base.template; if (id) applyTemplate(id, {}, state.base.aiNotes); });
   $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
   $("btnMic").addEventListener("click", toggleMic);
   $("scaleCustom").addEventListener("focus", () => { document.querySelector("input[name=scale][value=custom]").checked = true; });
@@ -809,7 +912,7 @@ function boot() {
   const nav = (navigator.language || "en").toLowerCase();
   LANG = saved && I18N[saved] ? saved : nav.startsWith("zh") ? "zh" : nav.startsWith("fr") ? "fr" : "en";
   document.querySelector(`input[name=lang][value=${LANG}]`).checked = true;
-  applyI18n(); wire(); writeForm(state.base); initViewer();
+  applyI18n(); renderTplSelect(); wire(); writeForm(state.base); initViewer();
   setStatus("aiStatus", "ai.idle");
   runNow(); setStep("fe");
   if (window.claude && claude.use) {

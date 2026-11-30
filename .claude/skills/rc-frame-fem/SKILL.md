@@ -27,6 +27,9 @@ For a live FreeCAD window driven by Claude, see `references/freecad_mcp_setup.md
 
 ## 1. Photo → `model.json` (your job, using vision)
 
+Follow `references/recognition_guide.md`: read the image literally (stage 1), then map it onto a template (stage 2). Apply the deterministic rules: Eurocode by default, longest dimension ≥ 10 m, and spans and storey heights rounded to whole metres when scaled.
+
+
 1. Read the image(s) with the Read tool. Identify the storeys, the column lines in both
    directions, the spans, the roof type, openings, cantilevers and missing panels.
 2. Set the scale from a known object. Typical references: door 2.10 m, storey 2.8–3.3 m,

@@ -7,7 +7,7 @@ const RC = (() => {
   const EC2_STEEL = { B500A: 500, B500B: 500, B500C: 500 };
   const GB_STEEL = { HRB400: [400, 360], HRB500: [500, 435] };
   const BARS = [12, 14, 16, 20, 25, 28, 32];
-  const STIRR = [8, 10, 12];
+  const STIRR = [8, 10, 12, 14, 16];
   const area = d => Math.PI * d * d / 4;
 
   function materials(code, conc, steel) {
@@ -400,12 +400,14 @@ const RC = (() => {
     return [Ml / (fyd * (d - lam * xl / 2)) + As2, As2];
   }
   const beamAsMin = (b, h, d, mat) => mat.code === "EC2" ? Math.max(0.26 * mat.fctm / mat.fyk * b * d, 0.0013 * b * d) : Math.max(0.002, 0.45 * mat.fctd / mat.fyd) * b * h;
-  function chooseBars(As, b, cover, dst) {
+  // clear spacing rule shared with the detailing checks: EC2 §8.2 max(φ, 25); GB 50010 §9.2.1 bottom max(25, φ), top max(30, 1.5φ)
+  const clearRule = (code, phi, top) => code === "EC2" ? Math.max(phi, 25) : (top ? Math.max(30, 1.5 * phi) : Math.max(25, phi));
+  function chooseBars(As, b, cover, dst, code, top, maxLayers = 2) {
     let best = null;
     for (const phi of BARS) {
-      const clear = Math.max(phi, 25), nfit = Math.floor((b - 2 * cover - 2 * dst + clear) / (phi + clear));
+      const clear = clearRule(code, phi, top), nfit = Math.floor((b - 2 * cover - 2 * dst + clear) / (phi + clear));
       if (nfit < 2) continue;
-      for (let layers = 1; layers <= 2; layers++) {
+      for (let layers = 1; layers <= maxLayers; layers++) {
         const n = Math.max(2, Math.ceil(As / area(phi)));
         if (n <= nfit * layers) { const key = layers * 1e9 + n * area(phi); if (!best || key < best.key) best = { key, n, d: phi, layers, As: Math.round(n * area(phi)) }; break; }
       }
@@ -437,24 +439,35 @@ const RC = (() => {
     return { d: phi, legs, s_mid: s, s_end: sEnd, end_len: Math.round(endLen), VEd: V / 1e3, VRdc: VRdc / 1e3, VRdmax: VRdmax / 1e3, ok: V <= VRdmax };
   }
   function designBeam(m, env, mat, seismic) {
-    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, dst = 10, d = h - cover - dst - 10;
+    // two deterministic passes: pass 1 assumes Ø10 links; pass 2 re-lays the main bars with the link diameter actually chosen
+    let dst = 10, out = null;
+    for (let pass = 0; pass < 2; pass++) {
+      out = designBeamPass(m, env, mat, seismic, dst);
+      if (out.stirrups.d === dst) break;
+      dst = out.stirrups.d;
+    }
+    return out;
+  }
+  function designBeamPass(m, env, mat, seismic, dst) {
+    const b = m.b * 1000, h = m.h * 1000, cover = mat.cover * 1000, d = h - cover - dst - 10;
     const out = { checks: [], ok: true, bars: {} };
     const Asmin = beamAsMin(b, h, d, mat), Asmax = 0.04 * b * h;
     for (const [key, M] of [["bottom", env.M_sag], ["top_i", env.M_hog_i], ["top_j", env.M_hog_j]]) {
       const [As1, As2] = flexureAs(M, b, d, mat), As = Math.max(As1, Asmin);
-      let sel = chooseBars(As, b, cover, dst);
+      let sel = chooseBars(As, b, cover, dst, mat.code, key !== "bottom", key === "bottom" && h >= 1000 ? 3 : 2);
       if (!sel || As > Asmax) { out.ok = false; out.checks.push({ c: "noFit", key, As: Math.round(As) }); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
       if (As2 > 0) out.checks.push({ c: "compSteel", key, As: Math.round(As2) });
       sel.As_req = Math.round(As); out.bars[key] = sel;
     }
     const pt = Math.max(out.bars.top_i.d, out.bars.top_j.d);
     out.bars.top_cont = { n: 2, d: pt, layers: 1, As: Math.round(2 * area(pt)) };
-    const st = stirrups(env.V, b, d, h, out.bars.bottom.As, mat, seismic);
+    const st = stirrups(env.V, b, d, h, out.bars.bottom.As, mat, seismic, b >= 600 ? 4 : 2);
     if (!st.ok) { out.ok = false; out.checks.push({ c: "shear", V: Math.round(st.VEd), Vmax: Math.round(st.VRdmax), widen: true }); }
     if (env.defl_mm != null) { const lim = m.length * 1000 / 250; out.deflection = { mm: env.defl_mm, limit: lim, ok: env.defl_mm <= lim }; if (env.defl_mm > lim) out.checks.push({ c: "defl", mm: +env.defl_mm.toFixed(1), lim: Math.round(lim) }); }
     Object.assign(out, { d_eff: Math.round(d), stirrups: st, M_sag: env.M_sag, M_hog_i: env.M_hog_i, M_hog_j: env.M_hog_j, V: env.V, extra_top_len: Math.round(m.length * 1000 / (mat.code === "EC2" ? 4 : 3)) });
     return out;
   }
+
   function columnLayout(b, h, cover, dst, phi, nb, nh) {
     const a = cover + dst + phi / 2, set = new Map();
     const xs = Array.from({ length: nb }, (_, i) => -b / 2 + a + i * (b - 2 * a) / (nb - 1));
@@ -472,7 +485,7 @@ const RC = (() => {
     };
     let lo = 1e-3 * Dd, hi = 1e3 * Dd;
     if (N > forces(hi)[0] || N < forces(lo)[0]) return null;
-    for (let i = 0; i < 70; i++) { const mid = (lo + hi) / 2; if (forces(mid)[0] < N) lo = mid; else hi = mid; }
+    for (let i = 0; i < 48; i++) { const mid = (lo + hi) / 2; if (forces(mid)[0] < N) lo = mid; else hi = mid; }
     return forces((lo + hi) / 2)[1];
   }
   function columnUtil(Nk, Mb, Mh, b, h, bars, phi, mat) {
@@ -493,7 +506,7 @@ const RC = (() => {
     const smaxBar = seismic ? 200 : 300, cands = [];
     for (const phi of [16, 20, 25, 28, 32]) {
       const a = cover + dst + phi / 2;
-      for (let nb = 2; nb < 8; nb++) for (let nh = 2; nh < 8; nh++) {
+      for (let nb = 2; nb <= 30; nb++) for (let nh = 2; nh <= 30; nh++) {
         const sb = (b - 2 * a) / (nb - 1), sh = (h - 2 * a) / (nh - 1);
         if (sb - phi < Math.max(phi, 25) || sh - phi < Math.max(phi, 25) || sb > smaxBar || sh > smaxBar) continue;
         const n = 2 * (nb + nh) - 4, As = n * area(phi);
@@ -501,12 +514,21 @@ const RC = (() => {
         cands.push([As, phi, nb, nh]);
       }
     }
-    cands.sort((p, q) => p[0] - q[0]);
-    let chosen = null, util = null, gov = null;
-    for (const [As, phi, nb, nh] of cands) {
+    // deterministic order: area, then smaller bars, then more evenly split
+    cands.sort((p, q) => p[0] - q[0] || p[1] - q[1] || Math.abs(p[2] - p[3]) - Math.abs(q[2] - q[3]) || p[2] - q[2]);
+    const evalC = ([As, phi, nb, nh]) => {
       const bars = columnLayout(b, h, cover, dst, phi, nb, nh); let worst = 0, wc = null;
       for (const e of envs) { for (const N of [e.N_max_comp, e.N_min_comp]) { const u = columnUtil(N, e.M_b, e.M_h, b, h, bars, phi, mat); if (u > worst) { worst = u; wc = e.combo; } } if (worst > 1) break; }
-      if (worst <= 1) { chosen = { phi, nb, nh, bars, As }; util = worst; gov = wc; break; }
+      return { ok: worst <= 1, worst, wc, bars };
+    };
+    // utilisation falls as steel area rises: binary search for the lightest passing arrangement, then step back to confirm
+    let chosen = null, util = null, gov = null, lo = 0, hi = cands.length - 1, found = -1;
+    if (cands.length && evalC(cands[hi]).ok) {
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (evalC(cands[mid]).ok) hi = mid; else lo = mid + 1; }
+      found = lo;
+      for (let k = Math.max(0, found - 6); k < found; k++) if (evalC(cands[k]).ok) { found = k; break; }
+      const [As, phi, nb, nh] = cands[found], r = evalC(cands[found]);
+      chosen = { phi, nb, nh, bars: r.bars, As }; util = r.worst; gov = r.wc;
     }
     const out = { checks: [], ok: !!chosen };
     if (!chosen) { out.checks.push({ c: "colFail" }); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
@@ -556,7 +578,8 @@ const RC = (() => {
     cfg.member_overrides = cfg.member_overrides || {}; let n = 0;
     for (const d of Object.values(design)) {
       if (d.ok) continue; let { b, h } = d;
-      if (d.kind === "column") { b += step; h += step; } else { if (d.checks.some(c => c.widen)) b += step; h += step; }
+      const grow = v => Math.ceil(v * 1.15 / 0.05) * 0.05;   // +15 %, rounded up to 50 mm
+      if (d.kind === "column") { b = grow(b); h = grow(h); } else { if (d.checks.some(c => c.widen || c.c === "noFit")) b = grow(b); h = grow(h); }
       cfg.member_overrides[d.name] = { b: +b.toFixed(3), h: +h.toFixed(3) }; n++;
     }
     return n;
