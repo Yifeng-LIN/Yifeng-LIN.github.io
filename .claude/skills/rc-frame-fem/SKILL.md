@@ -110,12 +110,19 @@ This is a preliminary design and must not be used for construction. It does not 
 foundations, anchorage and laps, crack width, fire, or modal or response-spectrum analysis. The infill is treated as load only.
 A licensed structural engineer has to verify the design.
 
-## Web version (unified input → FE → rebar → drawings)
+## Web version: a deterministic pipeline
 
-`web/rc_studio.html` is the browser version, published at https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx. Its JS core is checked against PyNite, and its UI is in Chinese, English and French.
-1. **Input**: one entry for text, voice (dictation), camera photos and hand sketches, with a scale factor (auto, ×1–×50 or custom) for objects that are not buildings. Follow-up text such as "add a storey" modifies the current model.
-2. **FE analysis**: a 3D view with dimensions, axis bubbles and elevations. Shows M, V and N diagrams (columns in both planes) and the exact deflected shape, for any ULS/SLS combination or the ULS envelope. Also has a member-force table, frame diagrams and storey forces with drift.
-3. **Reinforcement**: 3D rebar cages, section details and the rebar schedule.
-4. **Drawings**: framing plans, sections, beam elevations and the schedule, exported as an AutoCAD R12 **DXF** (mm, with layers) and SVG, and zipped together with the FreeCAD macro, design.json and the report.
+`web/rc_studio.html` is published at https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx. Its UI is in Chinese, English and French.
+Every stage has explicit inputs, outputs and pass/fail checks. A stage is changed and re-verified on its own, one at a time.
 
-Sources: `web/i18n.js`, `core.js`, `drawing.js`, `app.js`, `head.html` and `body.html`. Rebuild with `python web/build.py`, then republish.
+| # | stage | module | gate |
+|---|---|---|---|
+| 1 | input (text / voice / photo / sketch, scale factor) | app.js | normalised + FNV hash of the input |
+| 2 | model (grid, omissions, floating members dropped) | core.js `buildFrame` | connectivity to the ground |
+| 3 | FE analysis (3D frame, cases G/Q/E/W) | core.js `analyze` | equilibrium ΣR + ΣF = 0, residual < 1e-6 |
+| 4 | section design (ULS) | core.js `designAll` | N-M, flexure, shear, deflection |
+| 5 | detailing (bent bars per code) | detailing.js | mandrels, 135° hooks, anchorage, laps, spacing, cover, restraint → checks + bar schedule |
+| 6 | drawings / export | drawing.js, freecad_build.py | DXF R12 (ezdxf audit 0 errors), FreeCAD sweeps along line+arc centre-lines |
+
+The FE view uses ANSYS-style 9-band contours with MX/MN markers. One-finger drag rotates, two fingers pan and pinch to zoom, a trackpad two-finger scroll pans, and Shift or right-drag pans.
+Rebuild with `python web/build.py` and republish. The FreeCAD macro uses `design.detail` (exact bent bars) when it is present.

@@ -10,6 +10,8 @@ const DWG = (() => {
   const rect = (B, l, x, y, w, h, fill = false) => pl(B, l, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, fill);
   const circle = (B, l, c, r) => { B.p.push({ t: "circle", l, c, r }); grow(B, c[0] - r, c[1] - r); grow(B, c[0] + r, c[1] + r); };
   const disk = (B, l, c, d) => { B.p.push({ t: "disk", l, c, d }); grow(B, c[0] - d / 2, c[1] - d / 2); grow(B, c[0] + d / 2, c[1] + d / 2); };
+  // 2D path of lines and three-point arcs, drawn with width w (true bar diameter)
+  const path = (B, l, segs, w) => { B.p.push({ t: "path", l, segs, w }); for (const sg of segs) { grow(B, ...sg.a); grow(B, ...sg.b); if (sg.m) grow(B, ...sg.m); } };
   const text = (B, l, p, h, s, al = "l", rot = 0) => { B.p.push({ t: "text", l, p, h, s: String(s), al, rot }); const w = String(s).length * h * 0.62; grow(B, p[0] - (al === "c" ? w / 2 : al === "r" ? w : 0), p[1] - h * 0.3); grow(B, p[0] + (al === "c" ? w / 2 : al === "l" ? w : 0), p[1] + h * 1.1); };
   function dimH(B, x1, x2, y, h, label) {
     line(B, "DIM", [x1, y], [x2, y]);
@@ -63,13 +65,21 @@ const DWG = (() => {
     return B;
   }
 
-  function sectionBlock(d, where, T) {
+  // project a member's detailed 3D bars into its section plane (2D, origin at the section centre)
+  function sectionProjector(d) {
+    if (d.kind === "column") { const C = d.i.map(v => v * 1000); return X => [X[0] - C[0], X[1] - C[1]]; }
+    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), n = [-e[1], e[0], 0], h = d.h * 1000;
+    return X => [(X[0] - I[0]) * n[0] + (X[1] - I[1]) * n[1], X[2] - (I[2] - h / 2)];
+  }
+  const norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+  const proj2 = (segs, f) => segs.map(sg => sg.t === "L" ? { t: "L", a: f(sg.a), b: f(sg.b) } : { t: "A", a: f(sg.a), m: f(sg.m), b: f(sg.b), r: sg.r, ang: sg.ang });
+  function sectionBlock(d, where, T, det) {
     const B = Block("sec" + d.mark + where), b = d.b * 1000, h = d.h * 1000, cover = d.cover_mm, st = d.stirrups, dst = st.d, th = 40;
-    rect(B, "CONCRETE", -b / 2, -h / 2, b, h); const c = cover + dst / 2;
-    rect(B, "STIRRUP", -b / 2 + c, -h / 2 + c, b - 2 * c, h - 2 * c);
-    rect(B, "STIRRUP", -b / 2 + c + dst, -h / 2 + c + dst, b - 2 * c - 2 * dst, h - 2 * c - 2 * dst);
+    rect(B, "CONCRETE", -b / 2, -h / 2, b, h);
+    const f = sectionProjector(d);
+    for (const bar of det || []) if (bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie") path(B, "STIRRUP", proj2(bar.path, f), dst);
     let bars = [], label;
-    if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}`]; }
+    if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}  135°`]; }
     else {
       const bb = d.bars, sup = where === "support";
       const row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
@@ -77,7 +87,7 @@ const DWG = (() => {
       for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; bars.push(...row(k, bot.d, -h / 2 + cover + dst + bot.d / 2 + L * (bot.d + 25))); }
       const top = sup ? (bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j) : bb.top_cont, tl = top.layers || 1, tper = Math.ceil(top.n / tl); left = top.n;
       for (let L = 0; L < tl; L++) { const k = Math.min(tper, left); left -= k; bars.push(...row(k, top.d, h / 2 - cover - dst - top.d / 2 - L * (top.d + 25))); }
-      label = [`${T("dwg.top")} ${top.n}%%c${top.d}  ${T("dwg.bot")} ${bot.n}%%c${bot.d}`, `%%c${dst}@${sup ? st.s_end : st.s_mid} (${st.legs})`];
+      label = [`${T("dwg.top")} ${top.n}%%c${top.d}  ${T("dwg.bot")} ${bot.n}%%c${bot.d}`, `%%c${dst}@${sup ? st.s_end : st.s_mid} (${st.legs})  135°`];
     }
     for (const [x, y, phi] of bars) disk(B, "REBAR", [x, y], phi);
     dimH(B, -b / 2, b / 2, -h / 2 - 90, th * 0.8, Math.round(b));
@@ -87,21 +97,44 @@ const DWG = (() => {
     return B;
   }
 
-  function beamElevBlock(d, T) {
-    const B = Block("elev" + d.mark), L = Math.round(d.length * 1000), h = d.h * 1000, bb = d.bars, st = d.stirrups, c = d.cover_mm + st.d, th = 70;
-    rect(B, "CONCRETE", 0, 0, L, h);
-    line(B, "REBAR", [c, c], [L - c, c]); line(B, "REBAR", [c, h - c], [L - c, h - c]);
+  function beamElevBlock(d, T, det, P) {
+    const B = Block("elev" + d.mark), L = d.length * 1000, h = d.h * 1000, bb = d.bars, st = d.stirrups, th = 70;
+    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), ax = d.kind === "beam_x" ? 0 : 1;
+    const f = X => [(X[0] - I[0]) * e[0] + (X[1] - I[1]) * e[1], X[2] - (I[2] - h)];
+    const col = pt => Object.values(P.members).find(c => c.kind === "column" && Math.abs(c.i[0] - pt[0]) < 1e-6 && Math.abs(c.i[1] - pt[1]) < 1e-6 && (c.level === d.level || c.level === d.level + 1));
+    const ci = col(d.i) ? (ax === 0 ? col(d.i).b : col(d.i).h) * 1000 : 0, cj = col(d.j) ? (ax === 0 ? col(d.j).b : col(d.j).h) * 1000 : 0;
+    // columns at both ends (outline) and the beam between faces
+    for (const [u, c] of [[0, ci], [L, cj]]) if (c) { line(B, "BEAM", [u - c / 2, -600], [u - c / 2, h + 400]); line(B, "BEAM", [u + c / 2, -600], [u + c / 2, h + 400]); }
+    line(B, "CONCRETE", [ci / 2, 0], [L - cj / 2, 0]); line(B, "CONCRETE", [ci / 2, h], [L - cj / 2, h]);
+    if (ci) { line(B, "CONCRETE", [-ci / 2, h], [ci / 2, h]); } if (cj) { line(B, "CONCRETE", [L - cj / 2, h], [L + cj / 2, h]); }
+    for (const bar of det || []) {
+      if (bar.role === "stirrup") { for (const o of bar.copies.offsets) line(B, "STIRRUP", [o, d.cover_mm + st.d / 2], [o, h - d.cover_mm - st.d / 2]); continue; }
+      path(B, "REBAR", proj2(bar.path, f), bar.d);
+    }
     const le = d.extra_top_len;
-    if (bb.top_i.n > 2) line(B, "REBAR", [c, h - c - 30], [le, h - c - 30]);
-    if (bb.top_j.n > 2) line(B, "REBAR", [L - le, h - c - 30], [L - c, h - c - 30]);
-    let x = 50;
-    while (x < L - 25) { const end = st.end_len > 0 && (x < st.end_len || x > L - st.end_len); line(B, "STIRRUP", [x, c - 10], [x, h - c + 10]); x += end ? st.s_end : st.s_mid; }
-    if (st.end_len > 0) { dimH(B, 0, st.end_len, -110, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); dimH(B, L - st.end_len, L, -110, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); }
-    if (bb.top_i.n > 2) dimH(B, 0, le, h + 110, th * 0.7, Math.round(le));
-    if (bb.top_j.n > 2) dimH(B, L - le, L, h + 110, th * 0.7, Math.round(le));
-    dimH(B, 0, L, -330, th * 0.8, L);
-    text(B, "TITLE", [0, h + 330], th * 1.4, `${d.mark}  ${Math.round(d.b * 1000)}x${Math.round(h)}  L=${L}`, "l");
-    text(B, "TEXT", [0, -520], th, `${T("dwg.topI")} ${bb.top_i.n}%%c${bb.top_i.d} · ${T("dwg.topJ")} ${bb.top_j.n}%%c${bb.top_j.d} · ${T("dwg.cont")} 2%%c${bb.top_cont.d} · ${T("dwg.bot")} ${bb.bottom.n}%%c${bb.bottom.d} · %%c${st.d}@${st.s_end}/${st.s_mid}`, "l");
+    if (st.end_len > 0) { dimH(B, ci / 2, ci / 2 + st.end_len, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); dimH(B, L - cj / 2 - st.end_len, L - cj / 2, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); }
+    if (bb.top_i.n > 2) dimH(B, ci / 2, ci / 2 + le, h + 160, th * 0.7, Math.round(le));
+    if (bb.top_j.n > 2) dimH(B, L - cj / 2 - le, L - cj / 2, h + 160, th * 0.7, Math.round(le));
+    dimH(B, ci / 2, L - cj / 2, -420, th * 0.8, Math.round(L - ci / 2 - cj / 2));
+    text(B, "TITLE", [0, h + 460], th * 1.4, `${d.mark}  ${Math.round(d.b * 1000)}x${Math.round(h)}  ${T("dwg.clear")} ${Math.round(L - ci / 2 - cj / 2)}`, "l");
+    text(B, "TEXT", [0, -640], th, `${T("dwg.topI")} ${bb.top_i.n}%%c${bb.top_i.d} · ${T("dwg.topJ")} ${bb.top_j.n}%%c${bb.top_j.d} · ${T("dwg.cont")} 2%%c${bb.top_cont.d} · ${T("dwg.bot")} ${bb.bottom.n}%%c${bb.bottom.d} · %%c${st.d}@${st.s_end}/${st.s_mid} 135°`, "l");
+    return B;
+  }
+
+  function bbsBlock(P, T) {
+    const B = Block("bbs"), th = 110, rowH = 240, cols = [0, 1500, 3300, 4100, 7300, 8500, 9800, 11000, 12200, 13600];
+    const heads = [T("bbs.bar"), T("bbs.role"), "%%c", T("bbs.shape"), T("bbs.len"), T("bbs.nPer"), T("bbs.members"), T("bbs.total"), "kg"];
+    let y = 0; text(B, "TITLE", [0, rowH * 1.4], th * 1.4, T("bbs.title"), "l");
+    line(B, "TEXT", [0, rowH], [cols[9], rowH]); heads.forEach((hd, k) => text(B, "TEXT", [cols[k] + 50, rowH * 0.3], th, hd, "l")); line(B, "TEXT", [0, 0], [cols[9], 0]);
+    let kg = 0, n = 0;
+    for (const r of P.schedule || []) {
+      y -= rowH; kg += r.kg; n += r.total;
+      [r.bar, T("role." + r.role), String(r.d), `${r.shape} ${T("shape." + r.shape)}`, String(r.len), String(r.n), String(r.members), String(r.total), r.kg.toFixed(1)].forEach((s2, k) => text(B, "TEXT", [cols[k] + 50, y + rowH * 0.3], th, s2, "l"));
+      line(B, "TEXT", [0, y], [cols[9], y]);
+    }
+    y -= rowH; text(B, "TITLE", [cols[0] + 50, y + rowH * 0.3], th, T("bbs.total"), "l"); text(B, "TITLE", [cols[7] + 50, y + rowH * 0.3], th, String(n), "l"); text(B, "TITLE", [cols[8] + 50, y + rowH * 0.3], th, kg.toFixed(0), "l"); line(B, "TEXT", [0, y], [cols[9], y]);
+    cols.forEach(x => line(B, "TEXT", [x, y], [x, rowH]));
+    text(B, "TEXT", [0, y - rowH * 1.2], th, T("bbs.note2"), "l");
     return B;
   }
 
@@ -135,9 +168,12 @@ const DWG = (() => {
     for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
     const marks = new Map(); for (const d of Object.values(P.members)) if (!marks.has(d.mark)) marks.set(d.mark, d);
     const sorted = [...marks.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
-    for (const d of sorted) { if (d.kind === "column") groups.sections.push(sectionBlock(d, "col", T)); else { groups.sections.push(sectionBlock(d, "support", T)); groups.sections.push(sectionBlock(d, "mid", T)); } }
-    for (const d of sorted) if (d.kind !== "column") groups.elevations.push(beamElevBlock(d, T));
+    const nameOf = {}; for (const [n, d] of Object.entries(P.members)) if (!nameOf[d.mark]) nameOf[d.mark] = n;
+    const det = d => (P.detail || {})[nameOf[d.mark]];
+    for (const d of sorted) { if (d.kind === "column") groups.sections.push(sectionBlock(d, "col", T, det(d))); else { groups.sections.push(sectionBlock(d, "support", T, det(d))); groups.sections.push(sectionBlock(d, "mid", T, det(d))); } }
+    for (const d of sorted) if (d.kind !== "column") groups.elevations.push(beamElevBlock(d, T, det(d), P));
     groups.schedule.push(scheduleBlock(P, T));
+    if (P.schedule) groups.schedule.push(bbsBlock(P, T));
     // layout: rows in model space, top to bottom
     const placed = []; let cy = 0;
     const row = (blocks, gap, perRow) => {
@@ -179,6 +215,12 @@ const DWG = (() => {
         const r = e.d / 4; g(0, "POLYLINE"); g(8, e.l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 1); g(40, e.d / 2); g(41, e.d / 2);
         for (const sx of [-1, 1]) { g(0, "VERTEX"); g(8, e.l); g(10, X(e.c[0] + sx * r)); g(20, Y(e.c[1])); g(30, 0); g(40, e.d / 2); g(41, e.d / 2); g(42, 1); }
         g(0, "SEQEND"); g(8, e.l);
+      } else if (e.t === "path") {
+        g(0, "POLYLINE"); g(8, e.l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 0); g(40, e.w); g(41, e.w);
+        const bulge = sg => { if (sg.t !== "A") return 0; const cz = (sg.m[0] - sg.a[0]) * (sg.b[1] - sg.m[1]) - (sg.m[1] - sg.a[1]) * (sg.b[0] - sg.m[0]); return Math.sign(cz) * Math.tan(sg.ang * Math.PI / 180 / 4); };
+        for (const sg of e.segs) { g(0, "VERTEX"); g(8, e.l); g(10, X(sg.a[0])); g(20, Y(sg.a[1])); g(30, 0); const bu = bulge(sg); if (bu) g(42, bu); }
+        const last = e.segs[e.segs.length - 1]; g(0, "VERTEX"); g(8, e.l); g(10, X(last.b[0])); g(20, Y(last.b[1])); g(30, 0);
+        g(0, "SEQEND"); g(8, e.l);
       } else if (e.t === "text") {
         g(0, "TEXT"); g(8, e.l); g(10, X(e.p[0])); g(20, Y(e.p[1])); g(30, 0); g(40, e.h); g(1, enc(e.s)); if (e.rot) g(50, e.rot);
         if (e.al !== "l") { g(72, e.al === "c" ? 1 : 2); g(11, X(e.p[0])); g(21, Y(e.p[1])); g(31, 0); }
@@ -205,6 +247,14 @@ const DWG = (() => {
       else if (e.t === "circle") out.push(`<circle cx="${X(e.c[0] + dx)}" cy="${Y(e.c[1] + dy)}" r="${e.r}" fill="none" stroke="${c}" stroke-width="${sw.toFixed(2)}"/>`);
       else if (e.t === "disk") out.push(`<circle cx="${X(e.c[0] + dx)}" cy="${Y(e.c[1] + dy)}" r="${e.d / 2}" fill="${c}"/>`);
       else if (e.t === "pl") out.push(`<${e.closed ? "polygon" : "polyline"} points="${e.pts.map(p => X(p[0] + dx) + "," + Y(p[1] + dy)).join(" ")}" fill="${e.fill ? (solid ? "#bbb" : "var(--soft)") : "none"}" stroke="${c}" stroke-width="${sw.toFixed(2)}"/>`);
+      else if (e.t === "path") {
+        let dd = `M${X(e.segs[0].a[0] + dx)} ${Y(e.segs[0].a[1] + dy)}`;
+        for (const sg of e.segs) {
+          if (sg.t === "L") dd += ` L${X(sg.b[0] + dx)} ${Y(sg.b[1] + dy)}`;
+          else { const cz = (sg.m[0] - sg.a[0]) * (sg.b[1] - sg.m[1]) - (sg.m[1] - sg.a[1]) * (sg.b[0] - sg.m[0]); dd += ` A${sg.r.toFixed(1)} ${sg.r.toFixed(1)} 0 0 ${cz > 0 ? 1 : 0} ${X(sg.b[0] + dx)} ${Y(sg.b[1] + dy)}`; }
+        }
+        out.push(`<path d="${dd}" fill="none" stroke="${c}" stroke-width="${Math.max(e.w, sw * 0.8).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
       else if (e.t === "text") {
         const x = X(e.p[0] + dx), y = Y(e.p[1] + dy);
         out.push(`<text x="${x}" y="${y}" font-size="${e.h.toFixed(0)}" fill="${c}" text-anchor="${e.al === "c" ? "middle" : e.al === "r" ? "end" : "start"}"${e.rot ? ` transform="rotate(${-e.rot} ${x} ${y})"` : ""}>${esc(e.s.replace(/%%c/g, "Ø"))}</text>`);

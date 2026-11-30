@@ -108,12 +108,42 @@ function runNow() {
     const t0 = performance.now(), work = JSON.parse(JSON.stringify(cfg)), out = RC.run(work, opts);
     const fails = Object.values(out.design).filter(d => !d.ok).length, grown = Object.keys(work.member_overrides || {}).length;
     state.result = out; state.cfgUsed = work; state.opts = opts; state.dwgCache = null;
+    // stage 5: reinforcement detailing (code rules -> bent bars -> checks -> schedule)
+    const P0 = RC.designPayload(work, out.fr, out.res, out.design); P0.mat = out.res.meta.mat;
+    state.detail = DET.detailAll(P0, opts.lateral === "seismic");
+    state.pipe = buildPipeline(cfg, opts, out, state.detail, performance.now() - t0);
     if (!state.selected || !out.design[state.selected]) state.selected = pickDefault(out.design);
     if (!comboList().includes(state.combo) || state.comboAuto) { const l = comboList(); state.combo = l.includes("ULS_G") ? "ULS_G" : l[1] || "ENV"; state.comboAuto = true; }
     setStatus("runStatus", "run.ok", { n: Object.keys(out.design).length, ms: Math.round(performance.now() - t0), drop: out.fr.dropped.length ? t("run.drop", { n: out.fr.dropped.length }) : "", grow: grown ? t("run.grow", { n: grown }) : "", fail: fails ? t("run.fail", { n: fails }) : "" });
     renderAll();
     return true;
   } catch (e) { setStatus("runStatus", e.key || null, e.key ? e.p : { raw: (e && e.message) || String(e) }, true); return false; }
+}
+// deterministic pipeline: each stage has explicit inputs, outputs and pass/fail checks
+function buildPipeline(cfg, opts, out, detail, ms) {
+  const { fr, res, design } = out, ds = Object.values(design);
+  const eqMax = Math.max(...res.equilibrium.map(e => e.ratio));
+  const uFail = ds.filter(d => !d.ok).length;
+  const inHash = RC.hash({ cfg, opts }), outHash = RC.hash({ d: RC.designPayload(cfg, fr, res, design), b: detail.summary });
+  return { inHash, outHash, ms, stages: [
+    { id: "input", ok: true, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) },
+    { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
+    { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
+    { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
+    { id: "detail", ok: detail.summary.nFail === 0, info: t("pp.detail", { b: detail.summary.nBars, c: detail.summary.nChecks, f: detail.summary.nFail }) },
+    { id: "export", ok: true, info: t("pp.export", { h: outHash }) }
+  ] };
+}
+function renderPipeline() {
+  const P = state.pipe, box = $("pipeline"); if (!P) return;
+  box.replaceChildren(...P.stages.map((s, k) => {
+    const d = el("div", null, "pstage " + (s.ok ? "ok" : "bad"));
+    const top = el("div", null, "ptop"); top.append(el("span", String(k + 1), "pn"), el("b", t("pp.s." + s.id)), el("span", s.ok ? "✓" : "✗", "pmark"));
+    d.append(top, el("span", s.info, "pinfo")); return d;
+  }));
+  const lines = $("pipeLines"); lines.replaceChildren();
+  for (const s of P.stages) { lines.append(el("div", `${t("pp.s." + s.id)} — ${s.info}`, "pline " + (s.ok ? "" : "bad"))); for (const L of s.lines || []) lines.append(el("div", L, "pline sub")); }
+  lines.append(el("div", t("pp.determ", { a: P.inHash, b: P.outHash }), "pline"));
 }
 function pickDefault(design) {
   const cols = Object.values(design).filter(d => d.kind === "column" && d.level === 1).sort((a, b) => (b.utilisation || 0) - (a.utilisation || 0));
@@ -161,20 +191,33 @@ function initViewer() {
   V.scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.85));
   const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(30, 50, 20); V.scene.add(dl);
   new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.updateProjectionMatrix(); V.dirty = true; }).observe(cv);
-  const pts = new Map(); let pinch = 0, moved = 0, pan = false;
-  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pan = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
+  const pts = new Map(); let g2 = null, moved = 0, pan = false;
+  const panBy = (dx, dy) => { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); };
+  const two = () => { const [a, b] = [...pts.values()]; return { mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; };
+  cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pan = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("pointermove", e => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.r = Math.min(Math.max(V.r * pinch / d, 1), 600); pinch = d; }
-    else if (pan) { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); }
+    if (pts.size === 2) {           // two fingers: move together = pan, spread/pinch = zoom
+      const g = two();
+      if (g2) { panBy(g.mx - g2.mx, g.my - g2.my); if (g.d > 10 && g2.d > 10) V.r = Math.min(Math.max(V.r * g2.d / g.d, 1), 600); }
+      g2 = g;
+    }
+    else if (pan) panBy(dx, dy);
     else { V.th += dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
     V.dirty = true;
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
+  cv.addEventListener("pointerdown", () => { if (pts.size === 2) { g2 = two(); moved = 99; } });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) g2 = null; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-  cv.addEventListener("wheel", e => { e.preventDefault(); V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * 0.0012), 1), 600); V.dirty = true; }, { passive: false });
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const trackpadPan = !e.ctrlKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 0.5 || Math.abs(e.deltaY) < 50);
+    if (trackpadPan) panBy(-e.deltaX, -e.deltaY);                 // two-finger scroll on a trackpad
+    else V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)), 1), 600); // wheel or pinch
+    V.dirty = true;
+  }, { passive: false });
   cv.addEventListener("dblclick", fitView);
   const loop = () => { if (V.dirty) { placeCamera(); V.renderer.render(V.scene, V.camera); placeLabels(); V.dirty = false; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
@@ -192,7 +235,7 @@ function fitView() {
 function focusSel() { const d = state.result.design[state.selected]; if (!d) return; V.target.copy(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2])); V.r = Math.max(d.length * 1.6, 3); V.dirty = true; }
 const C3 = n => new THREE.Color(css(n) || "#999");
 function addLabel(pos, text, cls) {
-  const c = cls || "", pri = c.includes("sel") ? 0 : c.includes("axis") ? 1 : c.includes("dim") ? 2 : 3;
+  const c = cls || "", pri = c.includes("mx") || c.includes("mn") ? 0 : c.includes("sel") ? 1 : c.includes("axis") ? 2 : c.includes("dim") ? 3 : 4;
   const e = el("div", text, "lab " + c); $("labels").append(e); V.labels.push({ pos, e, pri, n: V.labels.length });
 }
 function placeLabels() {
@@ -232,6 +275,7 @@ function buildScene() {
     const m = new THREE.Mesh(g, mat); m.position.copy(c); m.userData.name = d.name; V.group.add(m); V.meshes[d.name] = m;
     if (!fe) { const ed = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: C3("--muted"), transparent: true, opacity: 0.35 })); ed.position.copy(c); V.group.add(ed); }
   }
+  $("viewer").classList.toggle("fe", fe); if (!fe) renderContour(null);
   if (fe) buildFE(); else V.group.add(rebarMesh(V.showAll ? Object.keys(design) : [sel].filter(Boolean)));
   V.slabs = new THREE.Group();
   const tt = (state.cfgUsed.slab || {}).thickness || 0.15, sm = new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.08 : 0.18, depthWrite: false });
@@ -242,11 +286,28 @@ function buildScene() {
   }
   V.slabs.visible = V.showSlab; V.group.add(V.slabs);
   const span = Math.max(fr.xs[fr.xs.length - 1], fr.ys[fr.ys.length - 1]) + 8;
-  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), C3("--line"), C3("--line")); grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); V.group.add(grid);
+  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), C3("--line"), C3("--line")); grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); grid.visible = !fe; V.group.add(grid);
   if (V.showDims) buildDims();
   const d = design[sel];
   if (d) addLabel(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2 + (d.kind === "column" ? 0 : 0.25)]), `${d.mark} ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`, "sel");
   V.scene.add(V.group); renderLegend(); V.dirty = true;
+}
+// ANSYS-style 9-band contour map (blue = minimum ... red = maximum)
+const BANDS = ["#0000ff", "#00b2ff", "#00ffff", "#00ffb2", "#00ff00", "#b2ff00", "#ffff00", "#ffb200", "#ff0000"].map(c => new THREE.Color(c));
+function band(v, lo, hi) { if (!(hi > lo)) return BANDS[4]; return BANDS[Math.min(8, Math.max(0, Math.floor((v - lo) / (hi - lo) * 9)))]; }
+function renderContour(info) {
+  const box = $("contour");
+  if (!info) { box.hidden = true; return; }
+  box.hidden = false;
+  const head = el("div", null, "chead"); head.append(el("b", info.title), el("span", info.sub));
+  const bar = el("div", null, "cbar");
+  for (let k = 8; k >= 0; k--) {
+    const row = el("div", null, "crow"), sw = el("i"); sw.style.background = "#" + BANDS[k].getHexString();
+    const v = info.lo + (info.hi - info.lo) * (k + 1) / 9; row.append(sw, el("span", fmt(v, info.dec)));
+    if (k === 0) row.append(el("span", fmt(info.lo, info.dec), "cmin"));
+    bar.append(row);
+  }
+  box.replaceChildren(head, bar, el("div", info.foot, "cfoot"));
 }
 function lineSeg(pts, color, opacity = 1) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
 function buildDims() {
@@ -266,7 +327,7 @@ function buildDims() {
 function buildFE() {
   const { design, res } = state.result, segs = [];
   for (const d of Object.values(design)) segs.push(toThree(d.i), toThree(d.j));
-  V.group.add(lineSeg(segs, C3("--ink"), 0.9));
+  V.group.add(lineSeg(segs, C3("--ink"), 0.55));
   const sg = new THREE.BoxGeometry(0.35, 0.12, 0.35), sm = new THREE.MeshStandardMaterial({ color: C3("--muted") });
   for (const n of res.nodeList) if (n.fixed) { const m = new THREE.Mesh(sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, -0.06, 0)); V.group.add(m); }
   const type = state.diag, size = modelSize(), k = Math.pow(2, state.dscale);
@@ -278,93 +339,76 @@ function buildFE() {
     const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? [0, 0, -1] : [0, 0, 1]]];
     for (const [key, dir] of parts) items.push({ d, dir, dg: diagram(d.name, key) });
   }
-  let peak = 1e-9; for (const it of items) for (const v of it.dg.hi.concat(it.dg.lo)) peak = Math.max(peak, Math.abs(v));
-  const s = size * 0.09 * k / peak, cPos = C3("--steel"), cNeg = C3("--rebar"), cands = [];
-  for (const { d, dir, dg } of items) {
-    const n = dg.hi.length, base = Array.from({ length: n }, (_, q) => [0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * q / (n - 1)));
-    for (const [arr, col] of dg.single ? [[dg.hi, null]] : [[dg.hi, cPos], [dg.lo, cNeg]]) {
+  let lo = Infinity, hi = -Infinity, mx = null, mn = null;
+  for (const it of items) for (const arr of [it.dg.hi, it.dg.lo]) arr.forEach((v, q) => { if (v > hi) { hi = v; mx = { it, q, arr }; } if (v < lo) { lo = v; mn = { it, q, arr }; } });
+  const peak = Math.max(Math.abs(lo), Math.abs(hi), 1e-9), s = size * 0.09 * k / peak, edge = new THREE.Color(0x202020);
+  const at = (it, arr, q, f = 1) => { const n = arr.length, d = it.d; return toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * q / (n - 1) + it.dir[a] * arr[q] * s * f)); };
+  const pos = [], cols = [], outl = [];
+  for (const it of items) {
+    const { d, dg } = it, n = dg.hi.length;
+    for (const arr of dg.single ? [dg.hi] : [dg.hi, dg.lo]) {
       if (arr.every(v => Math.abs(v) < peak * 1e-4)) continue;
-      const pos = [], cols = [], outl = [];
       for (let q = 0; q < n - 1; q++) {
-        const b0 = toThree(base[q]), b1 = toThree(base[q + 1]);
-        const p0 = toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s)), p1 = toThree(base[q + 1].map((v, a) => v + dir[a] * arr[q + 1] * s));
-        for (const p of [b0, b1, p1, b0, p1, p0]) pos.push(p.x, p.y, p.z);
-        const cc = col || ((arr[q] + arr[q + 1]) >= 0 ? cPos : cNeg); for (let r = 0; r < 6; r++) cols.push(cc.r, cc.g, cc.b);
+        const b0 = at(it, arr, q, 0), b1 = at(it, arr, q + 1, 0), p0 = at(it, arr, q), p1 = at(it, arr, q + 1), c = band((arr[q] + arr[q + 1]) / 2, lo, hi);
+        for (const p of [b0, b1, p1, b0, p1, p0]) { pos.push(p.x, p.y, p.z); cols.push(c.r, c.g, c.b); }
         outl.push(p0, p1);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
-      V.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })));
-      V.group.add(lineSeg(outl, col || cPos, 0.9));
-      let qi = 0; arr.forEach((v, q) => { if (Math.abs(v) > Math.abs(arr[qi])) qi = q; });
-      const isSel = d.name === state.selected;
-      for (const q of new Set(isSel ? [0, n - 1, qi] : [qi])) cands.push({ v: arr[q], p: toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s * 1.12)), sel: isSel });
     }
   }
-  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, fmt(c.v, 1), (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  V.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })));
+  V.group.add(lineSeg(outl, edge, 0.6));
+  if (mx) addLabel(at(mx.it, mx.arr, mx.q, 1.15), `MX ${fmt(hi, 1)}`, "mx");
+  if (mn) addLabel(at(mn.it, mn.arr, mn.q, 1.15), `MN ${fmt(lo, 1)}`, "mn");
+  const sel = items.filter(it => it.d.name === state.selected);
+  for (const it of sel) for (const arr of it.dg.single ? [it.dg.hi] : [it.dg.hi, it.dg.lo]) { const n = arr.length; let qi = 0; arr.forEach((v, q) => { if (Math.abs(v) > Math.abs(arr[qi])) qi = q; }); for (const q of new Set([0, n - 1, qi])) if (Math.abs(arr[q]) > peak * 1e-3) addLabel(at(it, arr, q, 1.12), fmt(arr[q], 1), "sel"); }
+  renderContour({ title: t(type === "M" ? "an.M" : "an.V"), sub: `${comboLabel()} · ${t("an.unit")} ${type === "M" ? "kNm" : "kN"}`, lo, hi, dec: 1, foot: t("an.foot", { mx: fmt(hi, 1), mn: fmt(lo, 1) }) });
 }
 function buildAxial() {
-  const { design } = state.result; let peak = 1e-9; const vals = {};
-  for (const d of Object.values(design)) { const dg = diagram(d.name, "N"), hi = Math.max(...dg.hi), lo = Math.min(...dg.lo), v = Math.abs(hi) >= Math.abs(lo) ? hi : lo; vals[d.name] = { v, hi, lo }; peak = Math.max(peak, Math.abs(v)); }
-  const cC = C3("--steel"), cT = C3("--rebar"), base = C3("--soft"), cands = [];
-  for (const d of Object.values(design)) {
-    const { v, hi, lo } = vals[d.name], f = Math.min(Math.abs(v) / peak, 1);
-    V.meshes[d.name].material = new THREE.MeshStandardMaterial({ color: base.clone().lerp(v >= 0 ? cC : cT, 0.25 + 0.75 * f), transparent: true, opacity: 0.85 });
-    cands.push({ v, p: toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2)), sel: d.name === state.selected, txt: state.combo === "ENV" ? `${fmt(hi, 0)} / ${fmt(lo, 0)}` : fmt(v, 0) });
-  }
-  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, c.txt, (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+  const { design } = state.result; const vals = {}; let lo = Infinity, hi = -Infinity, mxN = null, mnN = null;
+  for (const d of Object.values(design)) { const dg = diagram(d.name, "N"), h = Math.max(...dg.hi), l = Math.min(...dg.lo), v = Math.abs(h) >= Math.abs(l) ? h : l; vals[d.name] = { v, h, l }; if (h > hi) { hi = h; mxN = d; } if (l < lo) { lo = l; mnN = d; } }
+  for (const d of Object.values(design)) V.meshes[d.name].material = new THREE.MeshStandardMaterial({ color: band(vals[d.name].v, lo, hi), roughness: 0.8, transparent: true, opacity: 0.95 });
+  const mid = d => toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2));
+  if (mxN) addLabel(mid(mxN), `MX ${fmt(hi, 0)}`, "mx");
+  if (mnN) addLabel(mid(mnN), `MN ${fmt(lo, 0)}`, "mn");
+  const sd = design[state.selected]; if (sd) addLabel(mid(sd), state.combo === "ENV" ? `${fmt(vals[sd.name].h, 0)} / ${fmt(vals[sd.name].l, 0)}` : fmt(vals[sd.name].v, 0), "sel");
+  renderContour({ title: t("an.N"), sub: `${comboLabel()} · ${t("an.unit")} kN · ${t("an.comp")}`, lo, hi, dec: 0, foot: t("an.foot", { mx: fmt(hi, 0), mn: fmt(lo, 0) }) });
 }
 function buildDeformed(target) {
   const { design, res, fr } = state.result, m = res.meta;
   let cname = state.combo; if (cname === "ENV") cname = Object.keys(m.sls)[0] || Object.keys(m.combos)[0];
   const fac = comboFactors(cname), Dg = {};
   for (const n of res.nodeList) Dg[n.key] = n.fixed ? [0, 0, 0] : [0, 1, 2].map(k => Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0));
-  const shapes = []; let umax = 1e-12;
+  const shapes = []; let umax = 1e-12, best = null;
   for (const d of Object.values(design)) {
     const e = res.elem[d.name], R = e.R, ui = Dg[fr.members[d.name].ni.join("_")], uj = Dg[fr.members[d.name].nj.join("_")];
     const v = RC.relDefl(combine(d.name, fac, "M"), d.length, e.EIz), w = RC.relDefl(combine(d.name, fac, "My").map(x => -x), d.length, e.EIy), n = v.length, pts = [];
-    for (let q = 0; q < n; q++) { const s = q / (n - 1), u = [0, 1, 2].map(a => ui[a] + (uj[a] - ui[a]) * s + R[1][a] * v[q] + R[2][a] * w[q]); umax = Math.max(umax, Math.hypot(...u)); pts.push({ s, u }); }
+    for (let q = 0; q < n; q++) { const s = q / (n - 1), u = [0, 1, 2].map(a => ui[a] + (uj[a] - ui[a]) * s + R[1][a] * v[q] + R[2][a] * w[q]), mag = Math.hypot(...u); if (mag > umax) { umax = mag; best = { d, s, u }; } pts.push({ s, u, mag }); }
     shapes.push({ d, pts });
   }
-  const amp = target / umax, segs = [];
-  for (const { d, pts } of shapes) for (let q = 0; q < pts.length - 1; q++) for (const P of [pts[q], pts[q + 1]]) segs.push(toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * P.s + P.u[a] * amp)));
-  V.group.add(lineSeg(segs, C3("--sel"), 1));
-  let best = null; for (const n of res.nodeList) { const u = Dg[n.key], mag = Math.hypot(...u); if (!best || mag > best.mag) best = { n, mag, u }; }
-  if (best) addLabel(toThree(best.n.p.map((v, a) => v + best.u[a] * amp)), `${fmt(best.mag * 1000, 1)} mm`, "neg sel");
+  const amp = target / umax, pos = [], cols = [];
+  const P = (d, p) => toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * p.s + p.u[a] * amp));
+  for (const { d, pts } of shapes) for (let q = 0; q < pts.length - 1; q++) for (const p of [pts[q], pts[q + 1]]) { const v = P(d, p), c = band(p.mag, 0, umax); pos.push(v.x, v.y, v.z); cols.push(c.r, c.g, c.b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  V.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true })));
+  if (best) addLabel(P(best.d, best), `MX ${fmt(umax * 1000, 2)} mm`, "mx");
   V.deformInfo = { combo: cname, amp };
+  renderContour({ title: t("an.D"), sub: `${cname} · ${t("an.unit")} mm · ×${fmt(amp, 0)}`, lo: 0, hi: umax * 1000, dec: 2, foot: t("an.footD", { mx: fmt(umax * 1000, 2) }) });
 }
-function rebarSegments(d) {
-  const cover = state.result.res.meta.mat.cover * 1000, segs = [];
-  const S = (a, b, phi, ty) => segs.push([a, b, Math.max(phi / 2000, 0.006), ty]);
-  const spacing = (L, se, sm, elen, st = 50) => { const p = []; let x = st; while (x <= L - st + 1e-6) { p.push(x); x += (elen > 0 && (x < elen || x > L - elen)) ? se : sm; } return p; };
-  if (d.kind === "column") {
-    const b = d.b * 1000, h = d.h * 1000, H = d.length * 1000, st = d.stirrups, c = cover + st.d / 2, P = (x, y, z) => [d.i[0] + x / 1000, d.i[1] + y / 1000, d.i[2] + z / 1000];
-    for (const [x, y] of d.bars.xy) S(P(x, y, 0), P(x, y, H), d.bars.d, 0);
-    for (const z of spacing(H, st.s_end, st.s_mid, st.end_len)) { const cs = [P(-b / 2 + c, -h / 2 + c, z), P(b / 2 - c, -h / 2 + c, z), P(b / 2 - c, h / 2 - c, z), P(-b / 2 + c, h / 2 - c, z)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], st.d, 1); }
-    return segs;
+function rebarSegments(name, perQuarter) {
+  const segs = [], det = state.detail.members[name]; if (!det) return segs;
+  for (const bar of det.bars) {
+    const pts = DET.polyline(bar.path, perQuarter), r = Math.max(bar.d / 2000, 0.005), ty = bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie" ? 1 : 0;
+    const offs = bar.copies ? bar.copies.offsets : [0], dir = bar.copies ? bar.copies.dir : [0, 0, 0];
+    for (const o of offs) for (let k = 0; k < pts.length - 1; k++) {
+      const A = pts[k], B = pts[k + 1];
+      segs.push([[(A[0] + dir[0] * o) / 1000, (A[1] + dir[1] * o) / 1000, (A[2] + dir[2] * o) / 1000], [(B[0] + dir[0] * o) / 1000, (B[1] + dir[1] * o) / 1000, (B[2] + dir[2] * o) / 1000], r, ty]);
+    }
   }
-  const b = d.b * 1000, h = d.h * 1000, ax = d.kind === "beam_x" ? 0 : 1, ai = colAt(d.i)[ax] * 1000, aj = colAt(d.j)[ax] * 1000;
-  const Lc = d.length * 1000 - ai / 2 - aj / 2, st = d.stirrups, dst = st.d, bb = d.bars;
-  const P = (u, p, q) => { const o = d.i.slice(); o[ax] += (ai / 2 + u) / 1000; o[1 - ax] += (ax === 0 ? p : -p) / 1000; o[2] = d.i[2] - (h - q) / 1000; return o; };
-  const anchI = Math.max(ai - cover - 10, 0), anchJ = Math.max(aj - cover - 10, 0);
-  const row = (n, phi, q, u0, u1) => { const a = cover + dst + phi / 2; const ps = n === 1 ? [0] : Array.from({ length: n }, (_, s) => -b / 2 + a + s * (b - 2 * a) / (n - 1)); for (const p of ps) S(P(u0, p, q), P(u1, p, q), phi, 0); };
-  const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
-  for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; row(k, bot.d, cover + dst + bot.d / 2 + L * (bot.d + 25), -anchI, Lc + anchJ); }
-  const tc = bb.top_cont, qTop = h - cover - dst - tc.d / 2; row(2, tc.d, qTop, -anchI, Lc + anchJ);
-  const le = d.extra_top_len;
-  for (const [end, u0, u1] of [["top_i", -anchI, le], ["top_j", Lc - le, Lc + anchJ]]) {
-    const tb = bb[end], extra = tb.n - 2; if (extra <= 0) continue;
-    const a = cover + dst + tb.d / 2, one = (tb.layers || 1) === 1, q = one ? qTop : qTop - tb.d - 25;
-    const ps = one ? Array.from({ length: tb.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (tb.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
-    for (const p of ps) S(P(u0, p, q), P(u1, p, q), tb.d, 0);
-  }
-  const c = cover + dst / 2;
-  for (const u of spacing(Lc, st.s_end, st.s_mid, st.end_len)) { const cs = [P(u, -b / 2 + c, c), P(u, b / 2 - c, c), P(u, b / 2 - c, h - c), P(u, -b / 2 + c, h - c)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], dst, 1); }
   return segs;
 }
 function rebarMesh(names) {
-  const segs = []; for (const n of names) segs.push(...rebarSegments(state.result.design[n]));
+  const pq = names.length > 3 ? 2 : 6, segs = []; for (const n of names) segs.push(...rebarSegments(n, pq));
   const grp = new THREE.Group();
   for (const ty of [0, 1]) {
     const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
@@ -372,6 +416,11 @@ function rebarMesh(names) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yA = new THREE.Vector3(0, 1, 0);
     ss.forEach(([a, b, r], k) => { const A = toThree(a), B = toThree(b), dir = B.clone().sub(A), L = dir.length() || 1e-6; q.setFromUnitVectors(yA, dir.normalize()); m4.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, L, r)); im.setMatrixAt(k, m4); });
     grp.add(im);
+    if (names.length <= 3) { // smooth joints at bends for the inspected member
+      const js = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), im.material, ss.length);
+      ss.forEach(([a, , r], k) => { m4.compose(toThree(a), new THREE.Quaternion(), new THREE.Vector3(r, r, r)); js.setMatrixAt(k, m4); });
+      grp.add(js);
+    }
   }
   return grp;
 }
@@ -383,14 +432,11 @@ function pick(e) {
 }
 function select(name) { state.selected = name; buildScene(); renderPane(); }
 function renderLegend() {
-  const items = [], sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
-  if (state.step === "fe") {
-    if (state.diag === "M") items.push(sw("var(--steel)", t("lg.Mpos")), sw("var(--rebar)", t("lg.Mneg")), el("span", "kNm"));
-    else if (state.diag === "V") items.push(sw("var(--steel)", t("lg.pos")), sw("var(--rebar)", t("lg.neg")), el("span", "kN"));
-    else if (state.diag === "N") items.push(sw("var(--steel)", t("lg.comp")), sw("var(--rebar)", t("lg.tens")), el("span", "kN"));
-    else items.push(sw("var(--sel)", t("lg.defo", { c: V.deformInfo ? V.deformInfo.combo : "" })));
-  } else items.push(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
-  $("legend").replaceChildren(...items);
+  // FE step uses the contour legend (renderContour); the rebar/export steps use this one
+  if (state.step === "fe") { $("legend").hidden = true; return; }
+  const sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
+  $("legend").hidden = false;
+  $("legend").replaceChildren(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
 }
 
 // ---------------------------------------------------------------- section SVG (rebar step)
@@ -422,7 +468,7 @@ function sectionSVG(d, where) {
 }
 
 // ---------------------------------------------------------------- panes
-const SUBS = { fe: ["forces", "frame", "loads"], rebar: ["member", "table"], export: ["dwg", "files"] };
+const SUBS = { fe: ["forces", "frame", "loads"], rebar: ["member", "checks", "bbs", "table"], export: ["dwg", "files"] };
 function kvList(rows) { const dl = el("dl", null, "kv"); for (const [k, v] of rows) dl.append(el("dt", k), el("dd", v)); return dl; }
 function table(heads, rows, onRow) {
   const tb = el("table"), th = el("thead"), hr = el("tr"); heads.forEach(h => hr.append(el("th", h))); th.append(hr);
@@ -437,7 +483,7 @@ function renderSubtabs() {
 }
 function renderPane() {
   if (!state.result) return;
-  const f = { forces: paneForces, frame: paneFrame, loads: paneLoads, member: paneMember, table: paneTable, dwg: paneDwg, files: paneFiles }[state.sub[state.step]];
+  const f = { forces: paneForces, frame: paneFrame, loads: paneLoads, member: paneMember, checks: paneChecks, bbs: paneBBS, table: paneTable, dwg: paneDwg, files: paneFiles }[state.sub[state.step]];
   $("pane").replaceChildren(...f());
 }
 function paneForces() {
@@ -512,7 +558,35 @@ function paneMember() {
     [t("rb.defl"), d.deflection ? `${fmt(d.deflection.mm, 1)} / ${fmt(d.deflection.limit, 0)} mm` : "—"]]; }
   const right = el("div"); right.append(kvList(rows));
   if (d.checks.length) { const ul = el("ul", null, "checks"); d.checks.forEach(c => ul.append(el("li", chk(c)))); right.append(ul); }
-  grid.append(secs, right); return [head, grid];
+  grid.append(secs, right);
+  const det = state.detail.members[d.name], out = [head, grid];
+  if (det) {
+    out.push(el("h4", t("dt.title"), "subhead"));
+    out.push(table([t("dt.item"), t("dt.ref"), t("dt.req"), t("dt.prov"), t("dt.res")], det.checks.map(c => ({ fail: !c.ok, cells: [dkLabel(c), c.ref, c.unit ? `${c.req} ${c.unit}` : "—", c.unit ? `${c.prov} ${c.unit}` : t("dt.cont"), c.ok ? "✓" : "✗"] }))));
+    const rows = state.detail.schedule.filter(r => r.mark === d.mark).map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n)] }));
+    out.push(el("h4", t("dt.bbsMember", { m: d.mark }), "subhead"), table([t("bbs.bar"), t("bbs.role"), "Ø", t("bbs.shape"), t("bbs.len"), t("bbs.nPer")], rows));
+  }
+  return out;
+}
+function dkLabel(c) {
+  return t("dk." + c.key) + (c.end ? " · " + t("dt.end", { e: c.end }) : "") + (c.tail ? " · " + t("dt.tail", { t: c.tail }) : "") + (c.D ? " · D=" + c.D + " mm" : "") + (c.n ? " · " + t("dt.nct", { n: c.n }) : "") + (c.ang ? " · " + c.ang + "°" : "");
+}
+function paneChecks() {
+  const agg = new Map(), fails = [];
+  for (const [n, m] of Object.entries(state.detail.members)) for (const c of m.checks) {
+    if (!agg.has(c.key)) agg.set(c.key, { key: c.key, ref: c.ref, n: 0, fail: 0 }); const a = agg.get(c.key); a.n++; if (!c.ok) { a.fail++; fails.push({ n, c }); }
+  }
+  const s = state.detail.summary, out = [el("p", t("dt.summary", { n: s.nChecks, f: s.nFail, b: s.nBars, kg: fmt(s.kg, 0) }), "note")];
+  out.push(table([t("dt.item"), t("dt.ref"), t("dt.count"), t("dt.fails")], [...agg.values()].map(a => ({ fail: a.fail > 0, cells: [t("dk." + a.key), a.ref, String(a.n), String(a.fail)] }))));
+  if (fails.length) out.push(el("h4", t("dt.failList"), "subhead"), table([t("th.member"), t("dt.item"), t("dt.req"), t("dt.prov")], fails.map(({ n, c }) => ({ name: n, fail: true, cells: [n, dkLabel(c), `${c.req} ${c.unit}`, `${c.prov} ${c.unit}`] })), r => select(r.name)));
+  out.push(el("p", t("dt.method"), "note"));
+  return out;
+}
+function paneBBS() {
+  const sc = state.detail.schedule, tot = sc.reduce((a, r) => a + r.kg, 0);
+  const rows = sc.map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n), String(r.members), String(r.total), fmt(r.kg, 1)] }));
+  rows.push({ cells: [t("bbs.total"), "", "", "", "", "", "", String(sc.reduce((a, r) => a + r.total, 0)), fmt(tot, 0)] });
+  return [el("p", t("bbs.note"), "note"), table([t("bbs.bar"), t("bbs.role"), "Ø", t("bbs.shape"), t("bbs.len"), t("bbs.nPer"), t("bbs.members"), t("bbs.total"), "kg"], rows)];
 }
 function paneTable() {
   const ds = Object.values(state.result.design).sort((a, b) => (a.kind === "column" ? 0 : 1) - (b.kind === "column" ? 0 : 1) || a.level - b.level || a.name.localeCompare(b.name));
@@ -563,11 +637,17 @@ function setStep(step) {
   renderSubtabs(); buildScene(); renderPane();
 }
 function renderComboSel() { const s = $("comboSel"); s.replaceChildren(...comboList().map(c => new Option(c === "ENV" ? t("v.env") : c, c))); s.value = state.combo; }
-function renderAll() { renderKPIs(); renderComboSel(); if (!state.fitted) { fitView(); state.fitted = true; } buildScene(); renderSubtabs(); renderPane(); }
+function renderAll() { renderPipeline(); renderKPIs(); renderComboSel(); if (!state.fitted) { fitView(); state.fitted = true; } buildScene(); renderSubtabs(); renderPane(); }
 
 // ---------------------------------------------------------------- exports
 const fname = () => (state.cfgUsed.project || "rc_frame").replace(/[^\w一-龥À-ɏ-]+/g, "_").slice(0, 40) || "rc_frame";
-function designPayload() { return RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design); }
+function designPayload() {
+  const P = RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design);
+  P.mat = state.result.res.meta.mat; P.detail = {};
+  for (const [n, m] of Object.entries(state.detail.members)) P.detail[n] = m.bars.map(b => ({ role: b.role, d: b.d, shape: b.shape, path: b.path.map(sg => sg.t === "L" ? { t: "L", a: sg.a.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)) } : { t: "A", a: sg.a.map(v => +v.toFixed(1)), m: sg.m.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)), r: +sg.r.toFixed(1), ang: sg.ang }), copies: b.copies ? { dir: b.copies.dir, offsets: b.copies.offsets.map(v => +v.toFixed(1)) } : null }));
+  P.schedule = state.detail.schedule; P.fingerprint = state.pipe.outHash;
+  return P;
+}
 function macroText() { const json = JSON.stringify(designPayload()); return MACRO_PY.replace("__DESIGN_JSON__", () => json); }
 function reportMd() {
   const { res, design } = state.result, m = res.meta, L = [];

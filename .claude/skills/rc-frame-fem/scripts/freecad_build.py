@@ -76,6 +76,48 @@ def loop(corners, phi):
     return edges
 
 
+# ---- detailed bars (bent per code) from the web tool / detailing module: lines + three-point arcs, swept solids
+DETAIL = D.get("detail") or {}
+
+
+def bar_solid(path, d):
+    """Sweep a circle of diameter d along a centre-line made of lines and arcs (exact bends)."""
+    edges = []
+    for s in path:
+        a = V(*s["a"]); b = V(*s["b"])
+        if (b - a).Length < 1e-6:
+            continue
+        if s["t"] == "L":
+            edges.append(Part.LineSegment(a, b).toShape())
+        else:
+            edges.append(Part.Arc(a, V(*s["m"]), b).toShape())
+    wire = Part.Wire(edges)
+    e0 = edges[0]
+    p0 = e0.valueAt(e0.FirstParameter)
+    t0 = e0.tangentAt(e0.FirstParameter)
+    prof = Part.Wire(Part.makeCircle(d / 2.0, p0, t0))
+    try:
+        return wire.makePipeShell([prof], True, True)
+    except Exception:  # fall back to straight cylinders per edge
+        return Part.makeCompound([bar(e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter), d) for e in edges])
+
+
+def detailed_shapes(bars):
+    out = []
+    for bar_ in bars:
+        solid = bar_solid(bar_["path"], bar_["d"])
+        cp = bar_.get("copies")
+        if not cp:
+            out.append(solid)
+            continue
+        dv = V(*cp["dir"])
+        for o in cp["offsets"]:
+            c = solid.copy()
+            c.translate(dv * o)
+            out.append(c)
+    return out
+
+
 def spacing_positions(L, s_end, s_mid, end_len, start=50.0):
     pos, x = [], start
     while x <= L - start + 1e-6:
@@ -112,6 +154,8 @@ for n, d in members.items():
         cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),
               V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]
         shapes += loop(cs, dst)
+    if DETAIL.get(n):
+        shapes = detailed_shapes(DETAIL[n])
     r = doc.addObject("Part::Feature", f"Rebar_{n}")
     r.Shape = Part.makeCompound(shapes)
     r.Label = f"Rebar_{d['mark']}_{n}"
@@ -188,6 +232,8 @@ for n, d in members.items():
     for u in spacing_positions(Lc, st["s_end"], st["s_mid"], st["end_len"]):
         cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]
         shapes += loop(cs, dst)
+    if DETAIL.get(n):
+        shapes = detailed_shapes(DETAIL[n])
     r = doc.addObject("Part::Feature", f"Rebar_{n}")
     r.Shape = Part.makeCompound(shapes)
     r.Label = f"Rebar_{d['mark']}_{n}"

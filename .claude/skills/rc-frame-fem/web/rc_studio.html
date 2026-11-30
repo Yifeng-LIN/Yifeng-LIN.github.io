@@ -21,6 +21,7 @@
   --rebar: #e0674c; --steel: #77a7d6; --ok: #5cb57f; --warn: #d9a03f; --bad: #ef6b5f; --sel: #f0a63a;
   --conc: #8a8577; --slab: #5d7387; color-scheme: dark }
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 40px }
 h1, h2, h3 { font-family: var(--f-head); text-wrap: balance; margin: 0 }
@@ -160,6 +161,31 @@ button.icon[aria-pressed="true"] { background: var(--bad); color: #fff; border-c
 .dwgview svg { display: block; width: 100%; height: auto; min-width: 640px }
 .fallback { display: block; width: 100%; max-width: 1400px; margin: 12px auto 0; font-family: var(--f-mono); font-size: 11.5px; min-height: 140px }
 @media (max-width: 560px) { .steptabs button { padding: 7px 8px; font-size: 12px } .vbar.right { top: auto; bottom: 34px } .hint { display: none } .scaleR { display: none } }
+.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px }
+.pstage { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 5px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.pstage.bad { border-left-color: var(--bad) }
+.ptop { display: flex; align-items: center; gap: 6px; font-size: 12.5px }
+.ptop b { font-weight: 600; flex: 1; min-width: 0 }
+.pn { font: 600 10.5px var(--f-mono); width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--soft); color: var(--muted) }
+.pmark { font-weight: 700; color: var(--ok) } .pstage.bad .pmark { color: var(--bad) }
+.pinfo { font: 11px var(--f-mono); color: var(--muted); overflow-wrap: anywhere }
+.pipedet { font-size: 12.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px }
+.pipedet summary { margin: 0; padding: 2px 0 }
+.pline { font: 11.5px var(--f-mono); padding: 2px 0; overflow-wrap: anywhere } .pline.sub { padding-left: 14px } .pline.bad { color: var(--bad) }
+.subhead { font: 600 13.5px var(--f-head); margin: 16px 0 6px }
+:root { --fe-top: #c6d3e8; --fe-bot: #f5f7fb }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fe-top: #1d2a3c; --fe-bot: #0e1217 } }
+:root[data-theme="dark"] { --fe-top: #1d2a3c; --fe-bot: #0e1217 }
+.viewer.fe { background: linear-gradient(180deg, var(--fe-top), var(--fe-bot)) }
+.contour { position: absolute; left: 10px; top: 52px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: 11px var(--f-mono); color: var(--ink); pointer-events: none; max-width: 46% }
+.chead { display: flex; flex-direction: column; margin-bottom: 4px } .chead b { font: 600 12px var(--f-head) } .chead span { color: var(--muted) }
+.crow { display: grid; grid-template-columns: 16px auto; align-items: end; column-gap: 6px; position: relative; height: 15px }
+.crow i { display: block; width: 16px; height: 15px }
+.crow span { transform: translateY(-8px); font-variant-numeric: tabular-nums }
+.crow .cmin { position: absolute; left: 22px; bottom: -8px; transform: none }
+.cfoot { margin-top: 10px; color: var(--muted) }
+.lab.mx, .lab.mn { font-weight: 700; color: #fff; background: #c0392b } .lab.mn { background: #1f4fbf }
+@media (max-width: 560px) { .contour { top: 46px; transform: scale(.85); transform-origin: top left } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 </style>
 <header class="top">
@@ -274,6 +300,8 @@ button.icon[aria-pressed="true"] { background: var(--bad); color: #fff; border-c
 
   <section class="sheet" aria-label="results">
     <div class="kpis" id="kpis"></div>
+    <div class="pipeline" id="pipeline" aria-label="pipeline"></div>
+    <details class="pipedet"><summary data-i18n="pp.details"></summary><div id="pipeLines"></div></details>
     <div class="steptabs" role="tablist">
       <button role="tab" data-step="fe"><span class="n">2</span><span data-i18n="flow.fe"></span></button>
       <button role="tab" data-step="rebar"><span class="n">3</span><span data-i18n="flow.rebar"></span></button>
@@ -282,6 +310,7 @@ button.icon[aria-pressed="true"] { background: var(--bad); color: #fff; border-c
     <div class="viewer" id="viewer">
       <canvas id="cv" data-i18n-aria="v.aria"></canvas>
       <div class="labels" id="labels" aria-hidden="true"></div>
+      <div class="contour" id="contour" hidden></div>
       <div class="vbar" id="vbarFE">
         <div class="seg small" role="radiogroup" aria-label="diagram">
           <label><input type="radio" name="diag" value="M" checked><span data-i18n="v.M"></span></label>
@@ -339,7 +368,7 @@ zh: {
   "k.base": "底部剪力 Cs={cs}", "k.wind": "风", "k.windSub": "风荷载工况", "k.noLat": "未计横向力", "k.drift": "最大层间位移角 (SLS)", "k.mmax": "梁最大弯矩 (ULS)",
   "k.fail": "构件不满足", "k.ok": "全部满足", "k.steel": "纵筋用量 · {n} 个构件",
   "v.aria": "三维模型，拖动旋转，滚轮或双指缩放", "v.M": "弯矩", "v.V": "剪力", "v.N": "轴力", "v.D": "变形", "v.scale": "比例", "v.env": "ULS 包络",
-  "v.allRebar": "全部钢筋", "v.focus": "聚焦所选", "v.dims": "尺寸", "v.slab": "楼板", "v.fit": "全景", "v.hint": "点选构件 · 拖动旋转 · Shift/右键平移",
+  "v.allRebar": "全部钢筋", "v.focus": "聚焦所选", "v.dims": "尺寸", "v.slab": "楼板", "v.fit": "全景", 
   "lg.Mpos": "正弯矩（下侧受拉）", "lg.Mneg": "负弯矩", "lg.pos": "正", "lg.neg": "负", "lg.comp": "受压", "lg.tens": "受拉", "lg.defo": "变形（{c}，放大显示）",
   "lg.ok": "满足", "lg.bad": "不满足", "lg.sel": "所选", "lg.bar": "纵筋", "lg.stir": "箍筋",
   "sub.forces": "内力表", "sub.frame": "框架内力图", "sub.loads": "荷载与位移", "sub.member": "构件配筋", "sub.table": "配筋表", "sub.dwg": "图纸 DXF", "sub.files": "FreeCAD 与数据",
@@ -374,7 +403,8 @@ zh: {
   "ai.kind.photo": "照片", "ai.kind.sketch": "手绘草图", "ai.kind.text": "文字描述", "ai.kind.object": "物体",
   "ai.c.low": "低", "ai.c.medium": "中", "ai.c.high": "高", "ai.c.none": "未给出",
   "ai.e.cancelled": "已停止。", "ai.e.not_granted": "未允许此页面调用 Claude，可手动填写结构参数。", "ai.e.rate_limited": "调用太频繁或已达用量上限，请稍后再试。", "ai.e.image_rejected": "图片无法读取（格式或尺寸），请换一张。",
-  "ai.e.images_unavailable": "此视图不能发送图片给 Claude。", "ai.e.invalid_json": "返回格式有误，请再点一次。", "ai.e.refused": "请求被拒绝，请换一种描述。", "ai.e.session_expired": "登录已过期，请重新登录。", "ai.e.other": "生成失败，请重试。"
+  "ai.e.images_unavailable": "此视图不能发送图片给 Claude。", "ai.e.invalid_json": "返回格式有误，请再点一次。", "ai.e.refused": "请求被拒绝，请换一种描述。", "ai.e.session_expired": "登录已过期，请重新登录。", "ai.e.other": "生成失败，请重试。",
+  "v.hint": "单指拖动旋转 · 双指拖动平移、捏合缩放 · 触控板双指滑动平移 · Shift/右键平移", "pp.details": "流程校核记录（确定性：相同输入 → 相同指纹）", "pp.s.input": "输入规整", "pp.s.model": "建模", "pp.s.fe": "有限元", "pp.s.design": "截面设计", "pp.s.detail": "钢筋构造", "pp.s.export": "出图", "pp.input": "指纹 {h} · {x}×{y} 跨 · {z} 层", "pp.model": "{n} 节点 · {m} 构件 · 忽略悬空 {d}", "pp.fe": "{c} 个工况平衡残差 ≤ {r}", "pp.resid": "残差", "pp.design": "{n} 构件 · {f} 个不满足", "pp.detail": "{b} 根钢筋 · {c} 项构造检查 · {f} 项不满足", "pp.export": "结果指纹 {h}", "pp.determ": "输入指纹 {a} → 结果指纹 {b}。所有步骤不含随机性，同一输入必得同一结果。", "sub.checks": "构造检查", "sub.bbs": "钢筋表 BBS", "dt.title": "钢筋构造检查", "dt.item": "检查项", "dt.ref": "规范条文", "dt.req": "要求", "dt.prov": "实际", "dt.res": "结果", "dt.cont": "连续通过", "dt.bbsMember": "{m} 钢筋表（每构件）", "dt.summary": "共 {n} 项构造检查，{f} 项不满足；{b} 根钢筋，约 {kg} kg。", "dt.count": "检查数", "dt.fails": "不满足", "dt.failList": "不满足项", "dt.method": "流程：设计配筋 → 按规范生成弯弧内直径、135° 箍筋弯钩、端支座锚固（直锚或 90° 弯锚）、柱筋搭接与顶层弯折 → 逐项检查 → 钢筋表。所有钢筋形状由规则计算得到，不是手绘。", "dt.end": "{e} 端", "dt.tail": "弯后直段 {t} mm", "dt.nct": "加拉筋 {n} 道", "dk.cover": "保护层厚度", "dk.clearBot": "下部钢筋净距", "dk.clearTop": "上部钢筋净距", "dk.stirMandrel": "箍筋弯弧内直径（≥ 纵筋直径）", "dk.hook": "箍筋 135° 弯钩平直段", "dk.anchInt": "中间支座：钢筋连续通过", "dk.anchStraight": "端支座直锚长度", "dk.anchHookEC": "端支座弯锚：锚固长度 lbd（α1=0.7）", "dk.anchHookGB": "端支座弯锚：水平段 ≥ 0.4 labE，弯后 15d", "dk.botAnch": "下部钢筋端支座锚固", "dk.clearCol": "柱纵筋净距", "dk.restrain": "纵筋约束（距箍筋/拉筋拐角距离）", "dk.lap": "柱纵筋搭接长度", "dk.colTop": "顶层柱纵筋弯折 12d", "dk.barMandrel": "纵筋弯弧内直径", "role.bottom": "下部纵筋", "role.top_cont": "上部通长筋", "role.top_i": "左支座负筋", "role.top_j": "右支座负筋", "role.stirrup": "箍筋", "role.col_long": "柱纵筋", "role.tie": "柱箍筋", "role.crosstie": "拉筋", "shape.00": "直筋", "shape.11": "单端 90° 弯", "shape.21": "两端 90° 弯", "shape.12": "弯脚 + 搭接弯折", "shape.51": "封闭箍 135° 弯钩", "shape.99": "单肢拉筋 135°", "bbs.bar": "钢筋编号", "bbs.role": "类型", "bbs.shape": "形状", "bbs.len": "下料长度 mm", "bbs.nPer": "每构件根数", "bbs.members": "构件数", "bbs.total": "合计", "bbs.title": "钢筋下料表（BBS）", "bbs.note": "下料长度为钢筋中心线长度（含弯弧），按 5 mm 取整；重量按 0.00617·d² kg/m。形状代号为本工具定义。", "bbs.note2": "下料长度 = 中心线长度（含弯弧）；重量 0.00617 d² kg/m", "an.M": "弯矩 M", "an.V": "剪力 V", "an.N": "轴力 N", "an.D": "总位移 USUM", "an.unit": "单位", "an.comp": "受压为正", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "净跨"
 },
 en: {
   "app.title": "RC Frame Studio",
@@ -398,7 +428,7 @@ en: {
   "k.base": "Base shear Cs={cs}", "k.wind": "Wind", "k.windSub": "Wind load cases", "k.noLat": "No lateral load", "k.drift": "Max inter-storey drift (SLS)", "k.mmax": "Max beam moment (ULS)",
   "k.fail": "members fail", "k.ok": "All members pass", "k.steel": "Longitudinal steel · {n} members",
   "v.aria": "3D model: drag to rotate, scroll or pinch to zoom", "v.M": "Moment", "v.V": "Shear", "v.N": "Axial", "v.D": "Deflection", "v.scale": "Scale", "v.env": "ULS envelope",
-  "v.allRebar": "All rebar", "v.focus": "Focus selection", "v.dims": "Dimensions", "v.slab": "Slabs", "v.fit": "Fit", "v.hint": "Click a member · drag to rotate · Shift/right-drag to pan",
+  "v.allRebar": "All rebar", "v.focus": "Focus selection", "v.dims": "Dimensions", "v.slab": "Slabs", "v.fit": "Fit", 
   "lg.Mpos": "Sagging (tension at bottom)", "lg.Mneg": "Hogging", "lg.pos": "Positive", "lg.neg": "Negative", "lg.comp": "Compression", "lg.tens": "Tension", "lg.defo": "Deflected shape ({c}, magnified)",
   "lg.ok": "Passes", "lg.bad": "Fails", "lg.sel": "Selected", "lg.bar": "Bars", "lg.stir": "Stirrups",
   "sub.forces": "Member forces", "sub.frame": "Frame diagrams", "sub.loads": "Loads & drift", "sub.member": "Member detail", "sub.table": "Rebar schedule", "sub.dwg": "DXF drawings", "sub.files": "FreeCAD & data",
@@ -433,7 +463,8 @@ en: {
   "ai.kind.photo": "photo", "ai.kind.sketch": "hand sketch", "ai.kind.text": "text description", "ai.kind.object": "object",
   "ai.c.low": "low", "ai.c.medium": "medium", "ai.c.high": "high", "ai.c.none": "not given",
   "ai.e.cancelled": "Stopped.", "ai.e.not_granted": "This page was not allowed to use Claude. Fill in the structure manually.", "ai.e.rate_limited": "Too many requests or usage limit reached. Try again later.", "ai.e.image_rejected": "The image could not be read (format or size). Try another one.",
-  "ai.e.images_unavailable": "This view cannot send images to Claude.", "ai.e.invalid_json": "The answer was not in the expected format. Press the button again.", "ai.e.refused": "The request was declined. Describe it differently.", "ai.e.session_expired": "Your session expired. Sign in again.", "ai.e.other": "Something went wrong. Try again."
+  "ai.e.images_unavailable": "This view cannot send images to Claude.", "ai.e.invalid_json": "The answer was not in the expected format. Press the button again.", "ai.e.refused": "The request was declined. Describe it differently.", "ai.e.session_expired": "Your session expired. Sign in again.", "ai.e.other": "Something went wrong. Try again.",
+  "v.hint": "Drag to rotate · two fingers to pan, pinch to zoom · trackpad two-finger scroll pans · Shift/right-drag pans", "pp.details": "Pipeline check log (deterministic: same input → same fingerprint)", "pp.s.input": "Input", "pp.s.model": "Model", "pp.s.fe": "FE analysis", "pp.s.design": "Section design", "pp.s.detail": "Detailing", "pp.s.export": "Drawings", "pp.input": "hash {h} · {x}×{y} bays · {z} storeys", "pp.model": "{n} nodes · {m} members · {d} floating ignored", "pp.fe": "{c} cases, equilibrium residual ≤ {r}", "pp.resid": "residual", "pp.design": "{n} members · {f} fail", "pp.detail": "{b} bars · {c} detailing checks · {f} fail", "pp.export": "result hash {h}", "pp.determ": "Input hash {a} → result hash {b}. No step is random, so the same input always gives the same result.", "sub.checks": "Detailing checks", "sub.bbs": "Bar schedule", "dt.title": "Detailing checks", "dt.item": "Check", "dt.ref": "Clause", "dt.req": "Required", "dt.prov": "Provided", "dt.res": "Result", "dt.cont": "continuous", "dt.bbsMember": "{m} bar schedule (per member)", "dt.summary": "{n} detailing checks, {f} failing; {b} bars, about {kg} kg.", "dt.count": "Checks", "dt.fails": "Failing", "dt.failList": "Failing checks", "dt.method": "Process: designed reinforcement → code rules for mandrel diameters, 135° link hooks, end anchorage (straight or 90° bend), column laps and top bends → item-by-item checks → bar schedule. Every bar shape is computed from rules, not drawn by hand.", "dt.end": "end {e}", "dt.tail": "tail {t} mm", "dt.nct": "{n} crossties added", "dk.cover": "Concrete cover", "dk.clearBot": "Clear spacing, bottom bars", "dk.clearTop": "Clear spacing, top bars", "dk.stirMandrel": "Link mandrel diameter (≥ main bar)", "dk.hook": "Link 135° hook extension", "dk.anchInt": "Interior support: bars continuous", "dk.anchStraight": "End support: straight anchorage", "dk.anchHookEC": "End support, bent: lbd (α1 = 0.7)", "dk.anchHookGB": "End support, bent: horizontal ≥ 0.4 labE, tail 15d", "dk.botAnch": "Bottom bars at end support", "dk.clearCol": "Clear spacing, column bars", "dk.restrain": "Bar restraint (distance to a tie corner)", "dk.lap": "Column lap length", "dk.colTop": "Top-storey column bend 12d", "dk.barMandrel": "Main bar mandrel diameter", "role.bottom": "Bottom bars", "role.top_cont": "Top continuous", "role.top_i": "Top, left support", "role.top_j": "Top, right support", "role.stirrup": "Links", "role.col_long": "Column bars", "role.tie": "Column ties", "role.crosstie": "Crossties", "shape.00": "straight", "shape.11": "one 90° bend", "shape.21": "two 90° bends", "shape.12": "foot + lap crank", "shape.51": "closed link, 135° hooks", "shape.99": "single-leg tie, 135°", "bbs.bar": "Bar mark", "bbs.role": "Type", "bbs.shape": "Shape", "bbs.len": "Cut length mm", "bbs.nPer": "No. per member", "bbs.members": "Members", "bbs.total": "Total", "bbs.title": "BAR BENDING SCHEDULE", "bbs.note": "Cut length is the bar centre-line length including bends, rounded to 5 mm; mass 0.00617·d² kg/m. Shape codes are defined by this tool.", "bbs.note2": "Cut length = centre-line length incl. bends; mass 0.00617 d² kg/m", "an.M": "Bending moment M", "an.V": "Shear force V", "an.N": "Axial force N", "an.D": "Total displacement USUM", "an.unit": "unit", "an.comp": "compression +", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "clear span"
 },
 fr: {
   "app.title": "Atelier Ossature BA",
@@ -457,7 +488,7 @@ fr: {
   "k.base": "Effort tranchant à la base Cs={cs}", "k.wind": "Vent", "k.windSub": "Cas de vent", "k.noLat": "Pas de charge horizontale", "k.drift": "Déplacement relatif max. (ELS)", "k.mmax": "Moment max. poutres (ELU)",
   "k.fail": "éléments non vérifiés", "k.ok": "Tout est vérifié", "k.steel": "Aciers longitudinaux · {n} éléments",
   "v.aria": "Modèle 3D : glisser pour tourner, molette ou pincement pour zoomer", "v.M": "Moment", "v.V": "Effort tranchant", "v.N": "Effort normal", "v.D": "Déformée", "v.scale": "Échelle", "v.env": "Enveloppe ELU",
-  "v.allRebar": "Tous les aciers", "v.focus": "Centrer la sélection", "v.dims": "Cotes", "v.slab": "Dalles", "v.fit": "Vue d’ensemble", "v.hint": "Cliquer un élément · glisser pour tourner · Maj/clic droit pour déplacer",
+  "v.allRebar": "Tous les aciers", "v.focus": "Centrer la sélection", "v.dims": "Cotes", "v.slab": "Dalles", "v.fit": "Vue d’ensemble", 
   "lg.Mpos": "Moment positif (fibre inférieure tendue)", "lg.Mneg": "Moment négatif", "lg.pos": "Positif", "lg.neg": "Négatif", "lg.comp": "Compression", "lg.tens": "Traction", "lg.defo": "Déformée ({c}, amplifiée)",
   "lg.ok": "Vérifié", "lg.bad": "Non vérifié", "lg.sel": "Sélection", "lg.bar": "Aciers", "lg.stir": "Cadres",
   "sub.forces": "Efforts", "sub.frame": "Diagrammes de portique", "sub.loads": "Charges et déplacements", "sub.member": "Détail de l’élément", "sub.table": "Nomenclature", "sub.dwg": "Plans DXF", "sub.files": "FreeCAD et données",
@@ -492,7 +523,8 @@ fr: {
   "ai.kind.photo": "photo", "ai.kind.sketch": "croquis à main levée", "ai.kind.text": "description écrite", "ai.kind.object": "objet",
   "ai.c.low": "faible", "ai.c.medium": "moyenne", "ai.c.high": "élevée", "ai.c.none": "non indiquée",
   "ai.e.cancelled": "Arrêté.", "ai.e.not_granted": "Cette page n’a pas été autorisée à utiliser Claude. Remplissez la structure à la main.", "ai.e.rate_limited": "Trop de requêtes ou limite d’utilisation atteinte. Réessayez plus tard.", "ai.e.image_rejected": "Image illisible (format ou taille). Essayez-en une autre.",
-  "ai.e.images_unavailable": "Cette vue ne peut pas envoyer d’images à Claude.", "ai.e.invalid_json": "La réponse n’avait pas le format attendu. Cliquez à nouveau.", "ai.e.refused": "La demande a été refusée. Formulez-la autrement.", "ai.e.session_expired": "Session expirée. Reconnectez-vous.", "ai.e.other": "Une erreur s’est produite. Réessayez."
+  "ai.e.images_unavailable": "Cette vue ne peut pas envoyer d’images à Claude.", "ai.e.invalid_json": "La réponse n’avait pas le format attendu. Cliquez à nouveau.", "ai.e.refused": "La demande a été refusée. Formulez-la autrement.", "ai.e.session_expired": "Session expirée. Reconnectez-vous.", "ai.e.other": "Une erreur s’est produite. Réessayez.",
+  "v.hint": "Glisser pour tourner · deux doigts pour déplacer, pincer pour zoomer · défilement à deux doigts sur pavé tactile pour déplacer · Maj/clic droit pour déplacer", "pp.details": "Journal de contrôle de la chaîne (déterministe : même entrée → même empreinte)", "pp.s.input": "Saisie", "pp.s.model": "Modèle", "pp.s.fe": "Calcul EF", "pp.s.design": "Dimensionnement", "pp.s.detail": "Ferraillage détaillé", "pp.s.export": "Plans", "pp.input": "empreinte {h} · {x}×{y} travées · {z} niveaux", "pp.model": "{n} nœuds · {m} éléments · {d} isolés ignorés", "pp.fe": "{c} cas, résidu d’équilibre ≤ {r}", "pp.resid": "résidu", "pp.design": "{n} éléments · {f} non vérifiés", "pp.detail": "{b} barres · {c} contrôles · {f} non vérifiés", "pp.export": "empreinte du résultat {h}", "pp.determ": "Empreinte d’entrée {a} → empreinte du résultat {b}. Aucune étape n’est aléatoire : la même entrée donne toujours le même résultat.", "sub.checks": "Contrôles de ferraillage", "sub.bbs": "Nomenclature des aciers", "dt.title": "Contrôles de ferraillage", "dt.item": "Contrôle", "dt.ref": "Article", "dt.req": "Requis", "dt.prov": "Disposé", "dt.res": "Résultat", "dt.cont": "continu", "dt.bbsMember": "Nomenclature {m} (par élément)", "dt.summary": "{n} contrôles de ferraillage, {f} non vérifiés ; {b} barres, environ {kg} kg.", "dt.count": "Contrôles", "dt.fails": "Non vérifiés", "dt.failList": "Contrôles non vérifiés", "dt.method": "Chaîne : ferraillage dimensionné → règles normatives pour les diamètres de mandrin, crochets de cadres à 135°, ancrages d’extrémité (droit ou coude à 90°), recouvrements et retours en tête de poteau → contrôles point par point → nomenclature. Chaque forme de barre est calculée par des règles, pas dessinée à la main.", "dt.end": "extrémité {e}", "dt.tail": "retour {t} mm", "dt.nct": "{n} épingles ajoutées", "dk.cover": "Enrobage", "dk.clearBot": "Espacement libre, aciers inférieurs", "dk.clearTop": "Espacement libre, aciers supérieurs", "dk.stirMandrel": "Mandrin des cadres (≥ barre principale)", "dk.hook": "Retour des crochets de cadres à 135°", "dk.anchInt": "Appui intermédiaire : barres continues", "dk.anchStraight": "Appui de rive : ancrage droit", "dk.anchHookEC": "Appui de rive, coudé : lbd (α1 = 0,7)", "dk.anchHookGB": "Appui de rive, coudé : horizontal ≥ 0,4 labE, retour 15d", "dk.botAnch": "Aciers inférieurs sur appui de rive", "dk.clearCol": "Espacement libre, aciers de poteau", "dk.restrain": "Maintien des barres (distance à un angle de cadre)", "dk.lap": "Longueur de recouvrement des poteaux", "dk.colTop": "Retour en tête de poteau 12d", "dk.barMandrel": "Mandrin des barres principales", "role.bottom": "Aciers inférieurs", "role.top_cont": "Aciers supérieurs filants", "role.top_i": "Chapeaux, appui gauche", "role.top_j": "Chapeaux, appui droit", "role.stirrup": "Cadres", "role.col_long": "Aciers de poteau", "role.tie": "Cadres de poteau", "role.crosstie": "Épingles", "shape.00": "droite", "shape.11": "un coude à 90°", "shape.21": "deux coudes à 90°", "shape.12": "pied + baïonnette", "shape.51": "cadre fermé, crochets 135°", "shape.99": "épingle, 135°", "bbs.bar": "Repère barre", "bbs.role": "Type", "bbs.shape": "Forme", "bbs.len": "Longueur de coupe mm", "bbs.nPer": "Nb par élément", "bbs.members": "Éléments", "bbs.total": "Total", "bbs.title": "NOMENCLATURE DES ACIERS (FAÇONNAGE)", "bbs.note": "Longueur de coupe = longueur de la fibre moyenne, coudes compris, arrondie à 5 mm ; masse 0,00617·d² kg/m. Les codes de forme sont propres à cet outil.", "bbs.note2": "Longueur de coupe = fibre moyenne coudes compris ; masse 0,00617 d² kg/m", "an.M": "Moment fléchissant M", "an.V": "Effort tranchant V", "an.N": "Effort normal N", "an.D": "Déplacement total USUM", "an.unit": "unité", "an.comp": "compression +", "an.foot": "MX {mx} · MN {mn}", "an.footD": "DMX {mx} mm", "dwg.clear": "portée libre"
 }
 };
 if (typeof module !== "undefined") module.exports = I18N;
@@ -804,14 +836,25 @@ const RC = (() => {
     // member end forces per case (local)
     const npt = 21;
     const caseRes = {}; // member -> case -> {N[], V[], M[], My_end, Mz_end}
+    // equilibrium bookkeeping: support reactions and applied load resultants per case (global x, y, z)
+    const reac = {}, applied = {};
+    for (const c of allCases) { reac[c] = [0, 0, 0]; applied[c] = [0, 0, 0]; }
+    for (const c of latCases) for (const iz in latForces[c]) if (levelNodes[iz].length) applied[c][c.endsWith("X") ? 0 : 1] += latForces[c][iz];
     for (const m of Object.values(fr.members)) {
       const e = elem[m.name]; caseRes[m.name] = {};
+      for (const c of caseNames) {
+        const ml = mload[m.name][c]; let wy = 0;
+        for (const [x1, x2, w1, w2] of ml.tr) wy += (w1 + w2) / 2 * (x2 - x1);
+        for (let a = 0; a < 3; a++) applied[c][a] += e.R[1][a] * wy + e.R[0][a] * ml.ax * e.L;
+      }
+      const fixedI = fr.nodes[m.ni.join("_")].fixed;
       for (const c of allCases) {
         const dg = e.map.map(k => k < 0 ? 0 : D[c][k]);
         const dl = new Float64Array(12);
         for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) { let s = 0; for (let q = 0; q < 3; q++) s += e.R[r][q] * dg[b * 3 + q]; dl[b * 3 + r] = s; }
         const f = new Float64Array(12);
         for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
+        if (fixedI) for (let a = 0; a < 3; a++) reac[c][a] += e.R[0][a] * f[0] + e.R[1][a] * f[1] + e.R[2][a] * f[2];
         const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
         const M = [], V = [], N = [], My = [], Vz = [];
         for (let k = 0; k < npt; k++) {
@@ -868,6 +911,11 @@ const RC = (() => {
       const Mc = lin(m.name, cmb.sls.SLS_char, "M");
       res.members[m.name].defl_mm = Math.max(...relDefl(Mc, m.length, elem[m.name].EIz).map(Math.abs)) * 1000;
     }
+    res.equilibrium = allCases.map(c => {
+      const app = applied[c], R = reac[c], mag = Math.max(Math.hypot(...app), 1e-9);
+      const resid = Math.hypot(app[0] + R[0], app[1] + R[1], app[2] + R[2]);
+      return { case: c, applied: app, reaction: R, residual: resid, ratio: resid / mag, ok: resid / mag < 1e-6 };
+    });
     res.D = D; res.nodeList = nodeList; res.caseRes = caseRes; res.cases = allCases; res.elem = elem; res.npt = npt;
     return res;
   }
@@ -1017,11 +1065,17 @@ const RC = (() => {
       }
       design[m.name] = Object.assign(base, d);
     }
-    // marks
-    const groups = new Map();
+    // marks: same section, same reinforcement AND same end conditions (so detailing is identical within a mark)
+    const groups = new Map(), has = n => !!design[n];
+    const endCond = d => {
+      const m = /^(C|BX|BY)(\d+)_(\d+)_(\d+)$/.exec(d.name); if (!m) return "";
+      const [ix, iy, iz] = [+m[2], +m[3], +m[4]];
+      if (m[1] === "C") return [iz === 1 ? "F" : "L", has(`C${ix}_${iy}_${iz + 1}`) ? "U" : "T"].join("");
+      return m[1] === "BX" ? [has(`BX${ix - 1}_${iy}_${iz}`) ? "c" : "e", has(`BX${ix + 1}_${iy}_${iz}`) ? "c" : "e"].join("") : [has(`BY${ix}_${iy - 1}_${iz}`) ? "c" : "e", has(`BY${ix}_${iy + 1}_${iz}`) ? "c" : "e"].join("");
+    };
     for (const d of Object.values(design)) {
-      const key = d.kind === "column" ? ["C", d.b, d.h, d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid].join("|")
-        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, Math.max(d.bars.top_i.n, d.bars.top_j.n), d.bars.top_i.d, d.stirrups.s_end, d.stirrups.s_mid].join("|");
+      const key = d.kind === "column" ? ["C", d.b, d.h, d.length.toFixed(2), d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid, endCond(d)].join("|")
+        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, d.bars.top_i.n, d.bars.top_i.d, d.bars.top_j.n, d.bars.top_j.d, d.stirrups.s_end, d.stirrups.s_mid, endCond(d)].join("|");
       if (!groups.has(key)) groups.set(key, []); groups.get(key).push(d.name);
     }
     const cnt = { C: 0, B: 0 };
@@ -1058,12 +1112,317 @@ const RC = (() => {
     for (const [n, d] of Object.entries(design)) {
       const o = Object.assign({}, d); delete o.name; members[n] = o;
     }
-    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), members };
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), mat, members };
   }
 
-  return { run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
+  // FNV-1a 32-bit fingerprint of a canonical JSON string (keys sorted) - same input, same hash
+  function canon(v) { if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; return typeof v === "number" ? (Number.isFinite(v) ? +v.toPrecision(10) + "" : "null") : JSON.stringify(v); }
+  function hash(v) { const s = canon(v); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
+  return { hash, canon, run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
 })();
 if (typeof module !== "undefined") module.exports = RC;
+
+// ===== Reinforcement detailing: code rules -> bent bar geometry -> detailing checks -> bar schedule =====
+// Deterministic: the same design payload always gives the same bars, checks and schedule.
+// Geometry in global mm. A bar path is a list of segments:
+//   {t:"L", a:[x,y,z], b:[x,y,z]}                       straight
+//   {t:"A", a:[..], m:[..], b:[..], r: R, ang: deg}     circular arc through a, m, b (centre-line radius R)
+const DET = (() => {
+  const add = (p, q) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
+  const mul = (p, s) => [p[0] * s, p[1] * s, p[2] * s];
+  const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const norm = p => { const l = Math.hypot(...p) || 1; return mul(p, 1 / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const DEG = Math.PI / 180;
+
+  // ------------------------------------------------------------------ code rules
+  function rules(code, mat, seismic) {
+    const EC = code === "EC2";
+    const r = {
+      code, seismic,
+      // minimum mandrel (inner bend) diameter
+      mandrel: (d, kind) => {
+        if (EC) return d <= 16 ? 4 * d : 7 * d;                                  // EN 1992-1-1 Table 8.1N
+        if (mat.fyk >= 500) return d < 28 ? 6 * d : 7 * d;                        // GB 50010 9.2/9.3 (500 MPa)
+        return kind === "stirrup" ? Math.max(2.5 * d, 4 * d) : 4 * d;             // 400 MPa: 4d
+      },
+      refMandrel: EC ? "EN 1992-1-1 §8.3, Tab. 8.1N" : "GB 50010 §9.3.? / 22G101-1",
+      // 135-degree hook extension for links and ties
+      hookExt: d => EC ? Math.max(10 * d, 70) : (seismic ? Math.max(10 * d, 75) : Math.max(5 * d, 50)),
+      refHook: EC ? "EN 1992-1-1 §8.5, Fig. 8.5" : (seismic ? "GB 50011 §6.3.3, §6.3.9" : "GB 50010 §9.2.9"),
+      // basic anchorage
+      lbRqd: (d, poorBond) => {
+        if (EC) { const fbd = 2.25 * (poorBond ? 0.7 : 1.0) * 1.0 * mat.fctd; return d / 4 * mat.fyd / fbd; }
+        const lab = 0.14 * mat.fyd / mat.fctd * d; return seismic ? 1.15 * lab : lab;  // labE = ζaE·lab (grade 2)
+      },
+      refAnch: EC ? "EN 1992-1-1 §8.4.3–8.4.4" : "GB 50010 §8.3.1; GB 50011 §6.3.? (laE)",
+      cmin: EC ? 25 : 20,
+      refCover: EC ? "EN 1992-1-1 §4.4.1.2" : "GB 50010 §8.2.1",
+      clearMin: (d, top) => EC ? Math.max(d, 20, 25) : (top ? Math.max(30, 1.5 * d) : Math.max(25, d)),
+      refClear: EC ? "EN 1992-1-1 §8.2" : "GB 50010 §9.2.1",
+      restrain: EC ? 150 : (seismic ? 200 : 250),   // max distance to a restrained bar / tie-leg spacing
+      refRestrain: EC ? "EN 1992-1-1 §9.5.3(6)" : "GB 50011 §6.3.9",
+      colTopTail: d => 12 * d,
+      refColTop: EC ? "EN 1992-1-1 §9.5 / Fig. 8.1" : "GB 50010 §9.3.? / 22G101-1 (12d)",
+      refLap: EC ? "EN 1992-1-1 §8.7.3" : "GB 50010 §8.4.4",
+    };
+    // design anchorage with a standard 90-degree bend (EC2 α1 = 0.7) or straight
+    r.lbdHook = (d, poor) => EC ? Math.max(0.7 * r.lbRqd(d, poor), 0.3 * r.lbRqd(d, poor), 10 * d, 100) : r.lbRqd(d, poor);
+    r.lbdStraight = (d, poor) => EC ? Math.max(r.lbRqd(d, poor), 10 * d, 100) : r.lbRqd(d, poor);
+    r.lap = (d, poor) => EC ? Math.max(1.5 * r.lbdStraight(d, poor), 0.3 * 1.5 * r.lbRqd(d, poor), 15 * d, 200) : Math.max(1.4 * r.lbRqd(d, poor), 300);
+    r.tailGB = d => 15 * d;
+    return r;
+  }
+
+  // ------------------------------------------------------------------ 2D turtle -> segments
+  function Turtle(p, q, angDeg) { this.p = p; this.q = q; this.h = angDeg; this.s = []; }
+  Turtle.prototype.fwd = function (L) {
+    if (L <= 1e-6) return this;
+    const np = this.p + L * Math.cos(this.h * DEG), nq = this.q + L * Math.sin(this.h * DEG);
+    this.s.push({ t: "L", a: [this.p, this.q], b: [np, nq] }); this.p = np; this.q = nq; return this;
+  };
+  Turtle.prototype.turn = function (deg, R, dir) { // dir -1 = right (clockwise), +1 = left
+    const h = this.h * DEG, nx = dir > 0 ? -Math.sin(h) : Math.sin(h), ny = dir > 0 ? Math.cos(h) : -Math.cos(h);
+    const cx = this.p + nx * R, cy = this.q + ny * R, a0 = Math.atan2(this.q - cy, this.p - cx);
+    const a1 = a0 + dir * deg * DEG, am = a0 + dir * deg * DEG / 2;
+    const b = [cx + R * Math.cos(a1), cy + R * Math.sin(a1)];
+    this.s.push({ t: "A", a: [this.p, this.q], m: [cx + R * Math.cos(am), cy + R * Math.sin(am)], b, r: R, ang: deg });
+    this.p = b[0]; this.q = b[1]; this.h += dir * deg; return this;
+  };
+  // closed link with two 135° hooks at the top-left corner. a, c: half width/height of the centre-line rectangle
+  function link2D(a, c, R, ext) {
+    const probe = new Turtle(0, 0, 135).fwd(ext).turn(135, R, -1);
+    const ps = [-a + R, c], t = new Turtle(ps[0] - probe.p, ps[1] - probe.q, 135);
+    t.fwd(ext).turn(135, R, -1).fwd(2 * a - 2 * R).turn(90, R, -1).fwd(2 * c - 2 * R).turn(90, R, -1).fwd(2 * a - 2 * R).turn(90, R, -1).fwd(2 * c - 2 * R).turn(135, R, -1).fwd(ext);
+    return t.s;
+  }
+  // single-leg crosstie between (p, -c) and (p, +c) with 135° hooks at both ends
+  function crosstie2D(c, R, ext) {
+    const probe = new Turtle(0, 0, -45).fwd(ext).turn(135, R, +1);
+    const t = new Turtle(R - probe.p, -c - probe.q, -45);
+    t.fwd(ext).turn(135, R, +1).fwd(2 * c).turn(135, R, +1).fwd(ext);
+    return t.s;
+  }
+  const map2D = (segs, P) => segs.map(s => s.t === "L" ? { t: "L", a: P(s.a), b: P(s.b) } : { t: "A", a: P(s.a), m: P(s.m), b: P(s.b), r: s.r, ang: s.ang });
+  const segLen = s => s.t === "L" ? Math.hypot(...sub(s.b, s.a)) : s.r * s.ang * DEG;
+  const pathLen = path => path.reduce((t, s) => t + segLen(s), 0);
+  // bent bar in a plane: straight part from P0 along t to the bend, 90° bend toward b, tail
+  function bentEnd(Pstart, tdir, bdir, straight, R, tail) {
+    const segs = [], P1 = add(Pstart, mul(tdir, straight));
+    if (straight > 1e-6) segs.push({ t: "L", a: Pstart, b: P1 });
+    const C = add(P1, mul(bdir, R)), P2 = add(C, mul(tdir, R)), Pm = add(C, mul(norm(sub(tdir, bdir)), R));
+    segs.push({ t: "A", a: P1, m: Pm, b: P2, r: R, ang: 90 });
+    if (tail > 1e-6) segs.push({ t: "L", a: P2, b: add(P2, mul(bdir, tail)) });
+    return segs;
+  }
+
+  // ------------------------------------------------------------------ helpers on the payload
+  function index(P) {
+    const cols = {};
+    for (const [n, d] of Object.entries(P.members)) if (d.kind === "column") cols[`${Math.round(d.i[0] * 1000)},${Math.round(d.i[1] * 1000)},${d.level}`] = d;
+    const colAt = (pt, lev) => cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev}`] || cols[`${Math.round(pt[0] * 1000)},${Math.round(pt[1] * 1000)},${lev + 1}`] || null;
+    return { colAt };
+  }
+  const nameParts = n => { const m = /^(C|BX|BY)(\d+)_(\d+)_(\d+)$/.exec(n); return m ? [m[1], +m[2], +m[3], +m[4]] : null; };
+
+  // ------------------------------------------------------------------ beams
+  function detailBeam(name, d, P, R, idx) {
+    const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, bb = d.bars;
+    const ax = d.kind === "beam_x" ? 0 : 1, [, ix, iy, iz] = nameParts(name);
+    const e = norm(sub(d.j, d.i)), k = [0, 0, 1], n = cross(k, e);
+    const I = mul(d.i, 1000), L = d.length * 1000;
+    const colI = idx.colAt(d.i, d.level), colJ = idx.colAt(d.j, d.level);
+    const ci = colI ? (ax === 0 ? colI.b : colI.h) * 1000 : 0, cj = colJ ? (ax === 0 ? colJ.b : colJ.h) * 1000 : 0;
+    const nb = (dx, dy) => P.members[ax === 0 ? `BX${ix + dx}_${iy}_${iz}` : `BY${ix}_${iy + dy}_${iz}`];
+    const extI = !(ax === 0 ? nb(-1, 0) : nb(0, -1)), extJ = !(ax === 0 ? nb(1, 0) : nb(0, 1));
+    const Pt = (u, p, q) => add(add(add(I, mul(e, u)), mul(n, p)), mul(k, q - h));
+    const bars = [], checks = [];
+    const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
+    const colBarD = c => c ? c.bars.d : 0, colStD = c => c ? c.stirrups.d : 0;
+    // end anchorage geometry for one bar diameter at one end
+    function endInfo(end, dd, top) {
+      const c = end === "i" ? ci : cj, col = end === "i" ? colI : colJ, ext = end === "i" ? extI : extJ;
+      const poor = top && h > 250, D = R.mandrel(dd, "bar"), r = D / 2 + dd / 2;
+      if (!ext || !col) return { ext: false, uFar: c / 2 - cover - 10, c };
+      const lhFace = c - cover - colStD(col) - colBarD(col) - dd / 2;           // straight run available inside the column
+      const straightNeed = R.lbdStraight(dd, poor);
+      if (R.code === "EC2" ? lhFace >= straightNeed : lhFace >= straightNeed && lhFace >= 0.5 * straightNeed + 5 * dd)
+        return { ext: true, straight: true, need: straightNeed, lhFace, D, r, c, uFar: c / 2 - lhFace + 0 };
+      let tail, need;
+      if (R.code === "EC2") { need = R.lbdHook(dd, poor); tail = Math.max(need - (lhFace - r) - Math.PI * r / 2, 5 * dd); }
+      else { need = 0.4 * R.lbRqd(dd, poor); tail = R.tailGB(dd); }
+      return { ext: true, straight: false, need, lhFace, D, r, tail, c, uFar: c / 2 - lhFace };
+    }
+    // longitudinal bar along the beam from end i to end j (or to a cut-off), bending at exterior ends
+    function longBar(role, dd, p, q, fromEnd, toU, top) {
+      // fromEnd: null = full length; "i" = from end i to the cut-off toU; "j" = from the cut-off toU to end j
+      const bdir = [0, 0, top ? -1 : 1];                     // top bars bend down, bottom bars bend up
+      const Ei = endInfo("i", dd, top), Ej = endInfo("j", dd, top);
+      const u0 = Ei.ext ? Ei.c / 2 - Ei.lhFace : -Ei.c / 2 + cover + 10;          // bar end (or hook leg) near i
+      const u1 = Ej.ext ? L - Ej.c / 2 + Ej.lhFace : L + Ej.c / 2 - cover - 10;  // bar end (or hook leg) near j
+      const hookI = fromEnd !== "j" && Ei.ext && !Ei.straight, hookJ = fromEnd !== "i" && Ej.ext && !Ej.straight;
+      const sA = fromEnd === "j" ? toU : hookI ? u0 + Ei.r : u0;
+      const sB = fromEnd === "i" ? toU : hookJ ? u1 - Ej.r : u1;
+      const segs = [];
+      if (hookI) { const hk = bentEnd(Pt(sA, p, q), mul(e, -1), bdir, 0, Ei.r, Ei.tail); for (let k2 = hk.length - 1; k2 >= 0; k2--) { const s = hk[k2]; segs.push(s.t === "L" ? { t: "L", a: s.b, b: s.a } : { t: "A", a: s.b, m: s.m, b: s.a, r: s.r, ang: s.ang }); } }
+      segs.push({ t: "L", a: Pt(sA, p, q), b: Pt(sB, p, q) });
+      if (hookJ) segs.push(...bentEnd(Pt(sB, p, q), e, bdir, 0, Ej.r, Ej.tail));
+      bars.push({ role, d: dd, shape: hookI && hookJ ? "21" : hookI || hookJ ? "11" : "00", path: segs, len: pathLen(segs) });
+      return { Ei, Ej };
+    }
+    const rowP = (nBars, dd) => { const a = cover + dst + dd / 2; return nBars === 1 ? [0] : Array.from({ length: nBars }, (_, s) => -b / 2 + a + s * (b - 2 * a) / (nBars - 1)); };
+    // bottom bars
+    const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n, botInfo = null;
+    for (let Ly = 0; Ly < bot.layers; Ly++) { const kk = Math.min(per, left); left -= kk; for (const p of rowP(kk, bot.d)) botInfo = longBar("bottom", bot.d, p, cover + dst + bot.d / 2 + Ly * (bot.d + 25), null, null, false); }
+    // continuous top bars (2 corners)
+    const tc = bb.top_cont, qTop = h - cover - dst - tc.d / 2; let topInfo = null;
+    for (const p of rowP(2, tc.d)) topInfo = longBar("top_cont", tc.d, p, qTop, null, null, true);
+    // extra support bars
+    for (const [end, key] of [["i", "top_i"], ["j", "top_j"]]) {
+      const tb = bb[key], extra = tb.n - 2; if (extra <= 0) continue;
+      const a = cover + dst + tb.d / 2, one = (tb.layers || 1) === 1, q = one ? qTop : qTop - tb.d - 25;
+      const ps = one ? Array.from({ length: tb.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (tb.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
+      const cut = end === "i" ? ci / 2 + d.extra_top_len : L - cj / 2 - d.extra_top_len;
+      for (const p of ps) longBar(key, tb.d, p, q, end, cut, true);
+    }
+    // stirrups
+    const dLc = Math.max(tc.d, bot.d), Dst = Math.max(R.mandrel(dst, "stirrup"), dLc), Rs = Dst / 2 + dst / 2, ext = R.hookExt(dst);
+    const a2 = b / 2 - cover - dst / 2, c2 = h / 2 - cover - dst / 2;
+    const proto = link2D(a2, c2, Rs, ext);
+    const Lc = L - ci / 2 - cj / 2, offs = [];
+    let x = 50; while (x <= Lc - 50 + 1e-6) { offs.push(ci / 2 + x); x += (st.end_len > 0 && (x < st.end_len || x > Lc - st.end_len)) ? st.s_end : st.s_mid; }
+    const path0 = map2D(proto, pq => Pt(0, pq[0], pq[1] + h / 2));
+    bars.push({ role: "stirrup", d: dst, shape: "51", path: path0, len: pathLen(path0), copies: { dir: e, offsets: offs } });
+    // ---- checks
+    chk("cover", R.refCover, Math.max(R.cmin, dst), cover, cover >= Math.max(R.cmin, dst) - 1e-6);
+    const clearOf = (nBars, dd) => nBars > 1 ? (b - 2 * (cover + dst) - nBars * dd) / (nBars - 1) : Infinity;
+    const cb = clearOf(Math.ceil(bot.n / bot.layers), bot.d), tTop = bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j, ct = clearOf(Math.ceil(tTop.n / (tTop.layers || 1)), tTop.d);
+    chk("clearBot", R.refClear, R.clearMin(bot.d, false), cb, cb >= R.clearMin(bot.d, false) - 1e-6);
+    chk("clearTop", R.refClear, R.clearMin(tTop.d, true), ct, ct >= R.clearMin(tTop.d, true) - 1e-6);
+    chk("stirMandrel", R.refMandrel, Math.max(R.mandrel(dst, "stirrup"), dLc), Dst, true);
+    chk("hook", R.refHook, ext, ext, true, "mm", { ang: 135 });
+    for (const [end, inf] of [["i", topInfo.Ei], ["j", topInfo.Ej]]) {
+      if (!inf.ext) { chk("anchInt", R.refAnch, 0, 0, true, "", { end }); continue; }
+      if (inf.straight) chk("anchStraight", R.refAnch, inf.need, inf.lhFace, inf.lhFace >= inf.need - 1e-6, "mm", { end });
+      else if (R.code === "EC2") { const prov = (inf.lhFace - inf.r) + Math.PI * inf.r / 2 + inf.tail; chk("anchHookEC", R.refAnch, inf.need, prov, prov >= inf.need - 1e-6, "mm", { end, D: Math.round(inf.D) }); }
+      else { chk("anchHookGB", R.refAnch, inf.need, inf.lhFace, inf.lhFace >= inf.need - 1e-6, "mm", { end, tail: Math.round(inf.tail), D: Math.round(inf.D) }); }
+    }
+    for (const [end, inf] of [["i", botInfo.Ei], ["j", botInfo.Ej]]) if (inf.ext && !inf.straight) chk("botAnch", R.refAnch, R.code === "EC2" ? inf.need : inf.need, R.code === "EC2" ? (inf.lhFace - inf.r) + Math.PI * inf.r / 2 + inf.tail : inf.lhFace, R.code === "EC2" ? true : inf.lhFace >= inf.need - 1e-6, "mm", { end });
+    return { bars, checks };
+  }
+
+  // ------------------------------------------------------------------ columns
+  function detailColumn(name, d, P, R) {
+    const cover = P.cover_m * 1000, b = d.b * 1000, h = d.h * 1000, st = d.stirrups, dst = st.d, phi = d.bars.d;
+    const [, ix, iy, iz] = nameParts(name), above = P.members[`C${ix}_${iy}_${iz + 1}`];
+    const C = mul(d.i, 1000), z0 = d.i[2] * 1000, z1 = d.j[2] * 1000;
+    const bars = [], checks = [];
+    const chk = (key, ref, req, prov, ok, unit = "mm", extra) => checks.push(Object.assign({ key, ref, req: Math.round(req * 10) / 10, prov: Math.round(prov * 10) / 10, ok, unit }, extra || {}));
+    const lap = R.lap(phi, false), Dm = R.mandrel(phi, "bar"), rb = Dm / 2 + phi / 2;
+    // beam depth at the top (deepest beam framing in) to place the top bend under the beam top bars
+    let hb = 0; for (const m of Object.values(P.members)) if (m.kind !== "column" && m.level === iz && ((Math.abs(m.i[0] - d.j[0]) < 1e-6 && Math.abs(m.i[1] - d.j[1]) < 1e-6) || (Math.abs(m.j[0] - d.j[0]) < 1e-6 && Math.abs(m.j[1] - d.j[1]) < 1e-6))) hb = Math.max(hb, m.h * 1000);
+    const crank = Math.max(10 * phi, 100);
+    for (const [x, y] of d.bars.xy) {
+      const base = [C[0] + x, C[1] + y], segs = [];
+      const inward = norm([Math.abs(x) >= Math.abs(y) ? -Math.sign(x) || -1 : 0, Math.abs(y) > Math.abs(x) ? -Math.sign(y) || -1 : 0, 0]);
+      let shape = "00";
+      // bottom: foundation starter with an outward 90° foot, or start at the floor (lapped with the bars below)
+      if (iz === 1) {
+        const embed = Math.max(R.code === "EC2" ? R.lbdHook(phi, false) : 0.6 * R.lbRqd(phi, false), 20 * phi), foot = R.code === "EC2" ? 12 * phi : Math.max(6 * phi, 150);
+        const out = mul(inward, -1), Pf = [base[0], base[1], z0 - embed + rb];
+        const hook = bentEnd(Pf, [0, 0, -1], out, 0, rb, foot);
+        for (let q = hook.length - 1; q >= 0; q--) { const s = hook[q]; segs.push(s.t === "L" ? { t: "L", a: s.b, b: s.a } : { t: "A", a: s.b, m: s.m, b: s.a, r: s.r, ang: s.ang }); }
+        segs.push({ t: "L", a: Pf, b: [base[0], base[1], z0] }); shape = "11";
+      }
+      const zs = [base[0], base[1], z0];
+      if (above) {
+        // straight up to the crank, crank inward by phi over 'crank' length, then lap length above the floor
+        const zc = z1 - crank, Pc = [base[0], base[1], zc], Pk = [base[0] + inward[0] * phi, base[1] + inward[1] * phi, z1];
+        segs.push({ t: "L", a: zs, b: Pc }, { t: "L", a: Pc, b: Pk }, { t: "L", a: Pk, b: [Pk[0], Pk[1], z1 + lap] });
+        shape = shape === "11" ? "12" : "21";
+      } else {
+        // top storey: up to under the beam top bars, 90° bend inward, tail 12d
+        const zt = z1 - cover - 10 - 25 - phi / 2 - rb;
+        segs.push(...bentEnd(zs, [0, 0, 1], inward, zt - z0, rb, R.colTopTail(phi)));
+        shape = shape === "11" ? "12" : "11";
+      }
+      bars.push({ role: "col_long", d: phi, shape, path: segs, len: pathLen(segs) });
+    }
+    // ties
+    const Dt = Math.max(R.mandrel(dst, "stirrup"), phi), Rt = Dt / 2 + dst / 2, ext = R.hookExt(dst);
+    const a2 = b / 2 - cover - dst / 2, c2 = h / 2 - cover - dst / 2, H = z1 - z0, offs = [];
+    let zz = 50; while (zz <= H - 50 + 1e-6) { offs.push(z0 + zz); zz += (st.end_len > 0 && (zz < st.end_len || zz > H - st.end_len)) ? st.s_end : st.s_mid; }
+    const tie0 = map2D(link2D(a2, c2, Rt, ext), pq => [C[0] + pq[0], C[1] + pq[1], 0]);
+    bars.push({ role: "tie", d: dst, shape: "51", path: tie0, len: pathLen(tie0), copies: { dir: [0, 0, 1], offsets: offs } });
+    // crossties so that no bar is further than the limit from a restrained bar
+    const xs = [...new Set(d.bars.xy.map(q => q[0]))].sort((p, q) => p - q), ys = [...new Set(d.bars.xy.map(q => q[1]))].sort((p, q) => p - q);
+    const needX = xs.filter(x => Math.min(x - xs[0], xs[xs.length - 1] - x) > R.restrain), needY = ys.filter(y => Math.min(y - ys[0], ys[ys.length - 1] - y) > R.restrain);
+    let worst = 0;
+    const restrainedX = [xs[0], xs[xs.length - 1], ...needX], restrainedY = [ys[0], ys[ys.length - 1], ...needY];
+    for (const x of xs) worst = Math.max(worst, Math.min(...restrainedX.map(r => Math.abs(r - x))));
+    for (const y of ys) worst = Math.max(worst, Math.min(...restrainedY.map(r => Math.abs(r - y))));
+    for (const x of needX) { const ct = map2D(crosstie2D(c2, Rt, ext), pq => [C[0] + x + pq[0] - Rt, C[1] + pq[1], 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
+    for (const y of needY) { const ct = map2D(crosstie2D(a2, Rt, ext), pq => [C[0] + pq[1], C[1] + y - pq[0] + Rt, 0]); bars.push({ role: "crosstie", d: dst, shape: "99", path: ct, len: pathLen(ct), copies: { dir: [0, 0, 1], offsets: offs } }); }
+    // checks
+    chk("cover", R.refCover, Math.max(R.cmin, dst), cover, cover >= Math.max(R.cmin, dst) - 1e-6);
+    const sx = xs.length > 1 ? (xs[1] - xs[0]) - phi : Infinity, sy = ys.length > 1 ? (ys[1] - ys[0]) - phi : Infinity, clear = Math.min(sx, sy);
+    chk("clearCol", R.refClear, R.clearMin(phi, false), clear, clear >= R.clearMin(phi, false) - 1e-6);
+    chk("restrain", R.refRestrain, R.restrain, worst, worst <= R.restrain + 1e-6, "mm", { n: needX.length + needY.length });
+    chk("stirMandrel", R.refMandrel, Math.max(R.mandrel(dst, "stirrup"), phi), Dt, true);
+    chk("hook", R.refHook, ext, ext, true, "mm", { ang: 135 });
+    if (above) chk("lap", R.refLap, lap, lap, true);
+    else chk("colTop", R.refColTop, R.colTopTail(phi), R.colTopTail(phi), true);
+    chk("barMandrel", R.refMandrel, R.mandrel(phi, "bar"), Dm, true);
+    return { bars, checks };
+  }
+
+  // ------------------------------------------------------------------ all members + schedule
+  function detailAll(P, seismic) {
+    const R = rules(P.code, P.mat, seismic), idx = index(P), out = { members: {}, rules: { code: P.code } };
+    for (const [n, d] of Object.entries(P.members)) out.members[n] = d.kind === "column" ? detailColumn(n, d, P, R) : detailBeam(n, d, P, R, idx);
+    // bar bending schedule: every bar of every member, grouped by member mark and identical bar (role, d, shape, length)
+    const sched = new Map(), countMark = {}, byMark = {};
+    for (const [n, d] of Object.entries(P.members)) { countMark[d.mark] = (countMark[d.mark] || 0) + 1; (byMark[d.mark] = byMark[d.mark] || []).push(n); }
+    for (const mark of Object.keys(byMark).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) {
+      const groups = new Map();
+      for (const n of byMark[mark]) for (const bar of out.members[n].bars) {
+        const L = Math.round(bar.len / 5) * 5, key = `${bar.role}|${bar.d}|${bar.shape}|${L}`;
+        if (!groups.has(key)) groups.set(key, { role: bar.role, d: bar.d, shape: bar.shape, len: L, total: 0 });
+        groups.get(key).total += bar.copies ? bar.copies.offsets.length : 1;
+      }
+      let k = 0; const nm = countMark[mark];
+      for (const g of [...groups.values()].sort((a, b) => (a.role > b.role ? 1 : a.role < b.role ? -1 : b.d - a.d || b.len - a.len))) {
+        k++; const id = `${mark}-${String(k).padStart(2, "0")}`, per = g.total / nm;
+        sched.set(id, { bar: id, mark, members: nm, role: g.role, d: g.d, shape: g.shape, len: g.len, n: Number.isInteger(per) ? per : +per.toFixed(1), total: g.total, kg: g.total * g.len / 1000 * 0.00617 * g.d * g.d });
+      }
+    }
+    out.schedule = [...sched.values()].sort((a, b) => a.bar.localeCompare(b.bar, "en", { numeric: true }));
+    let nChecks = 0, nFail = 0, nBars = 0;
+    for (const m of Object.values(out.members)) { nChecks += m.checks.length; nFail += m.checks.filter(c => !c.ok).length; nBars += m.bars.reduce((s, b) => s + (b.copies ? b.copies.offsets.length : 1), 0); }
+    out.summary = { nChecks, nFail, nBars, kg: out.schedule.reduce((s, r) => s + r.kg, 0) };
+    return out;
+  }
+  // discretise a path into points (arcs into nArc pieces per 90°) for drawing
+  function polyline(path, perQuarter = 6) {
+    const pts = [];
+    for (const s of path) {
+      if (!pts.length) pts.push(s.a);
+      if (s.t === "L") { pts.push(s.b); continue; }
+      // circle through a, m, b
+      const n = Math.max(2, Math.ceil(s.ang / 90 * perQuarter));
+      const A = s.a, M = s.m, B = s.b, c = circumcentre(A, M, B), u = norm(sub(A, c)), wv = norm(sub(M, c)), nrm = norm(cross(u, wv)), v = cross(nrm, u), rr = Math.hypot(...sub(A, c));
+      for (let q = 1; q <= n; q++) { const th = s.ang * DEG * q / n; pts.push(add(c, add(mul(u, rr * Math.cos(th)), mul(v, rr * Math.sin(th))))); }
+    }
+    return pts;
+  }
+  function circumcentre(A, B, C) {
+    const a = sub(A, C), b = sub(B, C), axb = cross(a, b), d2 = 2 * (axb[0] ** 2 + axb[1] ** 2 + axb[2] ** 2) || 1e-12;
+    const t1 = mul(b, a[0] ** 2 + a[1] ** 2 + a[2] ** 2), t2 = mul(a, b[0] ** 2 + b[1] ** 2 + b[2] ** 2);
+    return add(C, mul(cross(sub(t1, t2), axb), 1 / d2));
+  }
+  return { detailAll, polyline, pathLen, rules, link2D, crosstie2D };
+})();
+if (typeof module !== "undefined") module.exports = DET;
 
 // ===== Drawings: one primitive list -> DXF (AutoCAD R12, mm) and SVG preview; ZIP packer =====
 const DWG = (() => {
@@ -1077,6 +1436,8 @@ const DWG = (() => {
   const rect = (B, l, x, y, w, h, fill = false) => pl(B, l, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, fill);
   const circle = (B, l, c, r) => { B.p.push({ t: "circle", l, c, r }); grow(B, c[0] - r, c[1] - r); grow(B, c[0] + r, c[1] + r); };
   const disk = (B, l, c, d) => { B.p.push({ t: "disk", l, c, d }); grow(B, c[0] - d / 2, c[1] - d / 2); grow(B, c[0] + d / 2, c[1] + d / 2); };
+  // 2D path of lines and three-point arcs, drawn with width w (true bar diameter)
+  const path = (B, l, segs, w) => { B.p.push({ t: "path", l, segs, w }); for (const sg of segs) { grow(B, ...sg.a); grow(B, ...sg.b); if (sg.m) grow(B, ...sg.m); } };
   const text = (B, l, p, h, s, al = "l", rot = 0) => { B.p.push({ t: "text", l, p, h, s: String(s), al, rot }); const w = String(s).length * h * 0.62; grow(B, p[0] - (al === "c" ? w / 2 : al === "r" ? w : 0), p[1] - h * 0.3); grow(B, p[0] + (al === "c" ? w / 2 : al === "l" ? w : 0), p[1] + h * 1.1); };
   function dimH(B, x1, x2, y, h, label) {
     line(B, "DIM", [x1, y], [x2, y]);
@@ -1130,13 +1491,21 @@ const DWG = (() => {
     return B;
   }
 
-  function sectionBlock(d, where, T) {
+  // project a member's detailed 3D bars into its section plane (2D, origin at the section centre)
+  function sectionProjector(d) {
+    if (d.kind === "column") { const C = d.i.map(v => v * 1000); return X => [X[0] - C[0], X[1] - C[1]]; }
+    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), n = [-e[1], e[0], 0], h = d.h * 1000;
+    return X => [(X[0] - I[0]) * n[0] + (X[1] - I[1]) * n[1], X[2] - (I[2] - h / 2)];
+  }
+  const norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+  const proj2 = (segs, f) => segs.map(sg => sg.t === "L" ? { t: "L", a: f(sg.a), b: f(sg.b) } : { t: "A", a: f(sg.a), m: f(sg.m), b: f(sg.b), r: sg.r, ang: sg.ang });
+  function sectionBlock(d, where, T, det) {
     const B = Block("sec" + d.mark + where), b = d.b * 1000, h = d.h * 1000, cover = d.cover_mm, st = d.stirrups, dst = st.d, th = 40;
-    rect(B, "CONCRETE", -b / 2, -h / 2, b, h); const c = cover + dst / 2;
-    rect(B, "STIRRUP", -b / 2 + c, -h / 2 + c, b - 2 * c, h - 2 * c);
-    rect(B, "STIRRUP", -b / 2 + c + dst, -h / 2 + c + dst, b - 2 * c - 2 * dst, h - 2 * c - 2 * dst);
+    rect(B, "CONCRETE", -b / 2, -h / 2, b, h);
+    const f = sectionProjector(d);
+    for (const bar of det || []) if (bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie") path(B, "STIRRUP", proj2(bar.path, f), dst);
     let bars = [], label;
-    if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}`]; }
+    if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}  135°`]; }
     else {
       const bb = d.bars, sup = where === "support";
       const row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
@@ -1144,7 +1513,7 @@ const DWG = (() => {
       for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; bars.push(...row(k, bot.d, -h / 2 + cover + dst + bot.d / 2 + L * (bot.d + 25))); }
       const top = sup ? (bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j) : bb.top_cont, tl = top.layers || 1, tper = Math.ceil(top.n / tl); left = top.n;
       for (let L = 0; L < tl; L++) { const k = Math.min(tper, left); left -= k; bars.push(...row(k, top.d, h / 2 - cover - dst - top.d / 2 - L * (top.d + 25))); }
-      label = [`${T("dwg.top")} ${top.n}%%c${top.d}  ${T("dwg.bot")} ${bot.n}%%c${bot.d}`, `%%c${dst}@${sup ? st.s_end : st.s_mid} (${st.legs})`];
+      label = [`${T("dwg.top")} ${top.n}%%c${top.d}  ${T("dwg.bot")} ${bot.n}%%c${bot.d}`, `%%c${dst}@${sup ? st.s_end : st.s_mid} (${st.legs})  135°`];
     }
     for (const [x, y, phi] of bars) disk(B, "REBAR", [x, y], phi);
     dimH(B, -b / 2, b / 2, -h / 2 - 90, th * 0.8, Math.round(b));
@@ -1154,21 +1523,44 @@ const DWG = (() => {
     return B;
   }
 
-  function beamElevBlock(d, T) {
-    const B = Block("elev" + d.mark), L = Math.round(d.length * 1000), h = d.h * 1000, bb = d.bars, st = d.stirrups, c = d.cover_mm + st.d, th = 70;
-    rect(B, "CONCRETE", 0, 0, L, h);
-    line(B, "REBAR", [c, c], [L - c, c]); line(B, "REBAR", [c, h - c], [L - c, h - c]);
+  function beamElevBlock(d, T, det, P) {
+    const B = Block("elev" + d.mark), L = d.length * 1000, h = d.h * 1000, bb = d.bars, st = d.stirrups, th = 70;
+    const I = d.i.map(v => v * 1000), e = norm3([d.j[0] - d.i[0], d.j[1] - d.i[1], 0]), ax = d.kind === "beam_x" ? 0 : 1;
+    const f = X => [(X[0] - I[0]) * e[0] + (X[1] - I[1]) * e[1], X[2] - (I[2] - h)];
+    const col = pt => Object.values(P.members).find(c => c.kind === "column" && Math.abs(c.i[0] - pt[0]) < 1e-6 && Math.abs(c.i[1] - pt[1]) < 1e-6 && (c.level === d.level || c.level === d.level + 1));
+    const ci = col(d.i) ? (ax === 0 ? col(d.i).b : col(d.i).h) * 1000 : 0, cj = col(d.j) ? (ax === 0 ? col(d.j).b : col(d.j).h) * 1000 : 0;
+    // columns at both ends (outline) and the beam between faces
+    for (const [u, c] of [[0, ci], [L, cj]]) if (c) { line(B, "BEAM", [u - c / 2, -600], [u - c / 2, h + 400]); line(B, "BEAM", [u + c / 2, -600], [u + c / 2, h + 400]); }
+    line(B, "CONCRETE", [ci / 2, 0], [L - cj / 2, 0]); line(B, "CONCRETE", [ci / 2, h], [L - cj / 2, h]);
+    if (ci) { line(B, "CONCRETE", [-ci / 2, h], [ci / 2, h]); } if (cj) { line(B, "CONCRETE", [L - cj / 2, h], [L + cj / 2, h]); }
+    for (const bar of det || []) {
+      if (bar.role === "stirrup") { for (const o of bar.copies.offsets) line(B, "STIRRUP", [o, d.cover_mm + st.d / 2], [o, h - d.cover_mm - st.d / 2]); continue; }
+      path(B, "REBAR", proj2(bar.path, f), bar.d);
+    }
     const le = d.extra_top_len;
-    if (bb.top_i.n > 2) line(B, "REBAR", [c, h - c - 30], [le, h - c - 30]);
-    if (bb.top_j.n > 2) line(B, "REBAR", [L - le, h - c - 30], [L - c, h - c - 30]);
-    let x = 50;
-    while (x < L - 25) { const end = st.end_len > 0 && (x < st.end_len || x > L - st.end_len); line(B, "STIRRUP", [x, c - 10], [x, h - c + 10]); x += end ? st.s_end : st.s_mid; }
-    if (st.end_len > 0) { dimH(B, 0, st.end_len, -110, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); dimH(B, L - st.end_len, L, -110, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); }
-    if (bb.top_i.n > 2) dimH(B, 0, le, h + 110, th * 0.7, Math.round(le));
-    if (bb.top_j.n > 2) dimH(B, L - le, L, h + 110, th * 0.7, Math.round(le));
-    dimH(B, 0, L, -330, th * 0.8, L);
-    text(B, "TITLE", [0, h + 330], th * 1.4, `${d.mark}  ${Math.round(d.b * 1000)}x${Math.round(h)}  L=${L}`, "l");
-    text(B, "TEXT", [0, -520], th, `${T("dwg.topI")} ${bb.top_i.n}%%c${bb.top_i.d} · ${T("dwg.topJ")} ${bb.top_j.n}%%c${bb.top_j.d} · ${T("dwg.cont")} 2%%c${bb.top_cont.d} · ${T("dwg.bot")} ${bb.bottom.n}%%c${bb.bottom.d} · %%c${st.d}@${st.s_end}/${st.s_mid}`, "l");
+    if (st.end_len > 0) { dimH(B, ci / 2, ci / 2 + st.end_len, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); dimH(B, L - cj / 2 - st.end_len, L - cj / 2, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); }
+    if (bb.top_i.n > 2) dimH(B, ci / 2, ci / 2 + le, h + 160, th * 0.7, Math.round(le));
+    if (bb.top_j.n > 2) dimH(B, L - cj / 2 - le, L - cj / 2, h + 160, th * 0.7, Math.round(le));
+    dimH(B, ci / 2, L - cj / 2, -420, th * 0.8, Math.round(L - ci / 2 - cj / 2));
+    text(B, "TITLE", [0, h + 460], th * 1.4, `${d.mark}  ${Math.round(d.b * 1000)}x${Math.round(h)}  ${T("dwg.clear")} ${Math.round(L - ci / 2 - cj / 2)}`, "l");
+    text(B, "TEXT", [0, -640], th, `${T("dwg.topI")} ${bb.top_i.n}%%c${bb.top_i.d} · ${T("dwg.topJ")} ${bb.top_j.n}%%c${bb.top_j.d} · ${T("dwg.cont")} 2%%c${bb.top_cont.d} · ${T("dwg.bot")} ${bb.bottom.n}%%c${bb.bottom.d} · %%c${st.d}@${st.s_end}/${st.s_mid} 135°`, "l");
+    return B;
+  }
+
+  function bbsBlock(P, T) {
+    const B = Block("bbs"), th = 110, rowH = 240, cols = [0, 1500, 3300, 4100, 7300, 8500, 9800, 11000, 12200, 13600];
+    const heads = [T("bbs.bar"), T("bbs.role"), "%%c", T("bbs.shape"), T("bbs.len"), T("bbs.nPer"), T("bbs.members"), T("bbs.total"), "kg"];
+    let y = 0; text(B, "TITLE", [0, rowH * 1.4], th * 1.4, T("bbs.title"), "l");
+    line(B, "TEXT", [0, rowH], [cols[9], rowH]); heads.forEach((hd, k) => text(B, "TEXT", [cols[k] + 50, rowH * 0.3], th, hd, "l")); line(B, "TEXT", [0, 0], [cols[9], 0]);
+    let kg = 0, n = 0;
+    for (const r of P.schedule || []) {
+      y -= rowH; kg += r.kg; n += r.total;
+      [r.bar, T("role." + r.role), String(r.d), `${r.shape} ${T("shape." + r.shape)}`, String(r.len), String(r.n), String(r.members), String(r.total), r.kg.toFixed(1)].forEach((s2, k) => text(B, "TEXT", [cols[k] + 50, y + rowH * 0.3], th, s2, "l"));
+      line(B, "TEXT", [0, y], [cols[9], y]);
+    }
+    y -= rowH; text(B, "TITLE", [cols[0] + 50, y + rowH * 0.3], th, T("bbs.total"), "l"); text(B, "TITLE", [cols[7] + 50, y + rowH * 0.3], th, String(n), "l"); text(B, "TITLE", [cols[8] + 50, y + rowH * 0.3], th, kg.toFixed(0), "l"); line(B, "TEXT", [0, y], [cols[9], y]);
+    cols.forEach(x => line(B, "TEXT", [x, y], [x, rowH]));
+    text(B, "TEXT", [0, y - rowH * 1.2], th, T("bbs.note2"), "l");
     return B;
   }
 
@@ -1202,9 +1594,12 @@ const DWG = (() => {
     for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
     const marks = new Map(); for (const d of Object.values(P.members)) if (!marks.has(d.mark)) marks.set(d.mark, d);
     const sorted = [...marks.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
-    for (const d of sorted) { if (d.kind === "column") groups.sections.push(sectionBlock(d, "col", T)); else { groups.sections.push(sectionBlock(d, "support", T)); groups.sections.push(sectionBlock(d, "mid", T)); } }
-    for (const d of sorted) if (d.kind !== "column") groups.elevations.push(beamElevBlock(d, T));
+    const nameOf = {}; for (const [n, d] of Object.entries(P.members)) if (!nameOf[d.mark]) nameOf[d.mark] = n;
+    const det = d => (P.detail || {})[nameOf[d.mark]];
+    for (const d of sorted) { if (d.kind === "column") groups.sections.push(sectionBlock(d, "col", T, det(d))); else { groups.sections.push(sectionBlock(d, "support", T, det(d))); groups.sections.push(sectionBlock(d, "mid", T, det(d))); } }
+    for (const d of sorted) if (d.kind !== "column") groups.elevations.push(beamElevBlock(d, T, det(d), P));
     groups.schedule.push(scheduleBlock(P, T));
+    if (P.schedule) groups.schedule.push(bbsBlock(P, T));
     // layout: rows in model space, top to bottom
     const placed = []; let cy = 0;
     const row = (blocks, gap, perRow) => {
@@ -1246,6 +1641,12 @@ const DWG = (() => {
         const r = e.d / 4; g(0, "POLYLINE"); g(8, e.l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 1); g(40, e.d / 2); g(41, e.d / 2);
         for (const sx of [-1, 1]) { g(0, "VERTEX"); g(8, e.l); g(10, X(e.c[0] + sx * r)); g(20, Y(e.c[1])); g(30, 0); g(40, e.d / 2); g(41, e.d / 2); g(42, 1); }
         g(0, "SEQEND"); g(8, e.l);
+      } else if (e.t === "path") {
+        g(0, "POLYLINE"); g(8, e.l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 0); g(40, e.w); g(41, e.w);
+        const bulge = sg => { if (sg.t !== "A") return 0; const cz = (sg.m[0] - sg.a[0]) * (sg.b[1] - sg.m[1]) - (sg.m[1] - sg.a[1]) * (sg.b[0] - sg.m[0]); return Math.sign(cz) * Math.tan(sg.ang * Math.PI / 180 / 4); };
+        for (const sg of e.segs) { g(0, "VERTEX"); g(8, e.l); g(10, X(sg.a[0])); g(20, Y(sg.a[1])); g(30, 0); const bu = bulge(sg); if (bu) g(42, bu); }
+        const last = e.segs[e.segs.length - 1]; g(0, "VERTEX"); g(8, e.l); g(10, X(last.b[0])); g(20, Y(last.b[1])); g(30, 0);
+        g(0, "SEQEND"); g(8, e.l);
       } else if (e.t === "text") {
         g(0, "TEXT"); g(8, e.l); g(10, X(e.p[0])); g(20, Y(e.p[1])); g(30, 0); g(40, e.h); g(1, enc(e.s)); if (e.rot) g(50, e.rot);
         if (e.al !== "l") { g(72, e.al === "c" ? 1 : 2); g(11, X(e.p[0])); g(21, Y(e.p[1])); g(31, 0); }
@@ -1272,6 +1673,14 @@ const DWG = (() => {
       else if (e.t === "circle") out.push(`<circle cx="${X(e.c[0] + dx)}" cy="${Y(e.c[1] + dy)}" r="${e.r}" fill="none" stroke="${c}" stroke-width="${sw.toFixed(2)}"/>`);
       else if (e.t === "disk") out.push(`<circle cx="${X(e.c[0] + dx)}" cy="${Y(e.c[1] + dy)}" r="${e.d / 2}" fill="${c}"/>`);
       else if (e.t === "pl") out.push(`<${e.closed ? "polygon" : "polyline"} points="${e.pts.map(p => X(p[0] + dx) + "," + Y(p[1] + dy)).join(" ")}" fill="${e.fill ? (solid ? "#bbb" : "var(--soft)") : "none"}" stroke="${c}" stroke-width="${sw.toFixed(2)}"/>`);
+      else if (e.t === "path") {
+        let dd = `M${X(e.segs[0].a[0] + dx)} ${Y(e.segs[0].a[1] + dy)}`;
+        for (const sg of e.segs) {
+          if (sg.t === "L") dd += ` L${X(sg.b[0] + dx)} ${Y(sg.b[1] + dy)}`;
+          else { const cz = (sg.m[0] - sg.a[0]) * (sg.b[1] - sg.m[1]) - (sg.m[1] - sg.a[1]) * (sg.b[0] - sg.m[0]); dd += ` A${sg.r.toFixed(1)} ${sg.r.toFixed(1)} 0 0 ${cz > 0 ? 1 : 0} ${X(sg.b[0] + dx)} ${Y(sg.b[1] + dy)}`; }
+        }
+        out.push(`<path d="${dd}" fill="none" stroke="${c}" stroke-width="${Math.max(e.w, sw * 0.8).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
       else if (e.t === "text") {
         const x = X(e.p[0] + dx), y = Y(e.p[1] + dy);
         out.push(`<text x="${x}" y="${y}" font-size="${e.h.toFixed(0)}" fill="${c}" text-anchor="${e.al === "c" ? "middle" : e.al === "r" ? "end" : "start"}"${e.rot ? ` transform="rotate(${-e.rot} ${x} ${y})"` : ""}>${esc(e.s.replace(/%%c/g, "Ø"))}</text>`);
@@ -1307,7 +1716,7 @@ const DWG = (() => {
 })();
 if (typeof module !== "undefined") module.exports = DWG;
 
-const MACRO_PY = "\"\"\"RC frame macro generated by the photo-to-RC web tool (design data embedded below).\n\nRuns three ways:\n  1. headless:   RC_DESIGN=out/design.json RC_OUT=out/rc_frame.FCStd freecadcmd freecad_build.py\n  2. GUI macro:  Macro > Macros... > select this file (edit DESIGN_PATH below or set RC_DESIGN)\n  3. FreeCAD MCP: send this file's text to the `execute_code` tool, prefixed with\n                  RC_DESIGN_PATH = r\"/abs/path/design.json\"\n\nCreates: concrete columns / beams / slabs (Part solids, optionally BIM/Arch structures),\nlongitudinal bars and stirrups/ties as one compound per member, groups, colours,\nthen saves .FCStd and exports .step (+ .ifc when the BIM workbench is available).\nAll FreeCAD geometry is in millimetres.\n\"\"\"\nimport json\nimport math\nimport os\n\nimport FreeCAD as App\nimport Part\n\nV = App.Vector\nDESIGN_JSON = r\"\"\"__DESIGN_JSON__\"\"\"\nOUT_PATH = globals().get(\"RC_OUT_PATH\") or os.path.join(os.path.expanduser(\"~\"), \"rc_frame.FCStd\")\nMAKE_IFC = True\nD = json.loads(DESIGN_JSON)\n\nM = 1000.0\ncover = D[\"cover_m\"] * M\nmembers = D[\"members\"]\nlevels = [z * M for z in D[\"grid\"][\"levels\"]]\nxs = [x * M for x in D[\"grid\"][\"x\"]]\nys = [y * M for y in D[\"grid\"][\"y\"]]\nt_slab = D.get(\"slab\", {}).get(\"thickness\", 0.15) * M\n\ndoc = App.newDocument(\"RC_Frame\")\ng_conc = doc.addObject(\"App::DocumentObjectGroup\", \"Concrete\")\ng_reb = doc.addObject(\"App::DocumentObjectGroup\", \"Reinforcement\")\ng_slab = doc.addObject(\"App::DocumentObjectGroup\", \"Slabs\")\nGUI = App.GuiUp\n\n\ndef colour(obj, rgb, transp=0):\n    if GUI and hasattr(obj, \"ViewObject\") and obj.ViewObject:\n        obj.ViewObject.ShapeColor = rgb\n        obj.ViewObject.Transparency = transp\n\n\ndef p3(p):\n    return V(p[0] * M, p[1] * M, p[2] * M)\n\n\n# column dimensions at each plan node (for beam clear spans)\ncol_at = {}\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        key = (round(d[\"i\"][0], 4), round(d[\"i\"][1], 4))\n        col_at[key] = (d[\"b\"] * M, d[\"h\"] * M)\n\n\ndef bar(a, b, phi):\n    v = b - a\n    return Part.makeCylinder(phi / 2, v.Length, a, v.normalize() if v.Length else V(0, 0, 1))\n\n\ndef loop(corners, phi):\n    \"\"\"Closed rectangular stirrup from 4 corner points (centreline).\"\"\"\n    edges = []\n    for k in range(4):\n        a, b = corners[k], corners[(k + 1) % 4]\n        edges.append(bar(a, b, phi))\n    for c in corners:\n        edges.append(Part.makeSphere(phi / 2, c))\n    return edges\n\n\ndef spacing_positions(L, s_end, s_mid, end_len, start=50.0):\n    pos, x = [], start\n    while x <= L - start + 1e-6:\n        pos.append(x)\n        in_end = end_len > 0 and (x < end_len or x > L - end_len)\n        x += s_end if in_end else s_mid\n    return pos\n\n\n# ------------------------------------------------------------------ columns\nfor n, d in members.items():\n    if d[\"kind\"] != \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    base = p3(d[\"i\"])\n    H = (d[\"j\"][2] - d[\"i\"][2]) * M\n    box = Part.makeBox(b, h, H, V(base.x - b / 2, base.y - h / 2, base.z))\n    obj = doc.addObject(\"Part::Feature\", f\"Col_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.80, 0.78, 0.72), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    phi, dst = bb[\"d\"], st[\"d\"]\n    shapes = []\n    z_top = base.z + H\n    for x, y in bb[\"xy\"]:\n        a = V(base.x + x, base.y + y, base.z)\n        shapes.append(bar(a, V(a.x, a.y, z_top), phi))\n    c = cover + dst / 2\n    for z in spacing_positions(H, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        zz = base.z + z\n        cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),\n              V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]\n        shapes += loop(cs, dst)\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- beams\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n    e = (pj - pi).normalize()\n    k = V(0, 0, 1)\n    nrm = k.cross(e)  # horizontal, across the beam\n    ci = col_at.get((round(d[\"i\"][0], 4), round(d[\"i\"][1], 4)), (0, 0))\n    cj = col_at.get((round(d[\"j\"][0], 4), round(d[\"j\"][1], 4)), (0, 0))\n    along_i = ci[0] if d[\"kind\"] == \"beam_x\" else ci[1]\n    along_j = cj[0] if d[\"kind\"] == \"beam_x\" else cj[1]\n    a0 = pi + e * (along_i / 2)\n    a1 = pj - e * (along_j / 2)\n    Lc = (a1 - a0).Length\n\n    def W(u, p, q, origin=a0):\n        \"\"\"local (u along, p across from axis, q up from soffit) -> world\"\"\"\n        return origin + e * u + nrm * p + k * (q - h)\n\n    # concrete box: built in local frame then placed\n    box = Part.makeBox(Lc, b, h)\n    pl = App.Placement()\n    pl.Base = a0 - nrm * (b / 2) - k * h\n    pl.Rotation = App.Rotation(V(1, 0, 0), e)\n    box.Placement = pl\n    obj = doc.addObject(\"Part::Feature\", f\"Beam_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.86, 0.84, 0.78), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    dst = st[\"d\"]\n    shapes = []\n    anch_i = max(along_i - cover - 10, 0)  # bars run into the column core\n    anch_j = max(along_j - cover - 10, 0)\n\n    def row(n_bars, phi, q, u0, u1):\n        a = cover + dst + phi / 2\n        ps = [0.0] if n_bars == 1 else [-b / 2 + a + s * (b - 2 * a) / (n_bars - 1) for s in range(n_bars)]\n        for p in ps:\n            shapes.append(bar(W(u0, p, q), W(u1, p, q), phi))\n\n    bot = bb[\"bottom\"]\n    per = math.ceil(bot[\"n\"] / bot[\"layers\"])\n    left = bot[\"n\"]\n    for L_ in range(bot[\"layers\"]):\n        nb = min(per, left); left -= nb\n        row(nb, bot[\"d\"], cover + dst + bot[\"d\"] / 2 + L_ * (bot[\"d\"] + 25), -anch_i, Lc + anch_j)\n    tc = bb[\"top_cont\"]\n    q_top = h - cover - dst - tc[\"d\"] / 2\n    row(2, tc[\"d\"], q_top, -anch_i, Lc + anch_j)\n    le = d.get(\"extra_top_len\", Lc / 4)\n    for end, u0, u1 in ((\"top_i\", -anch_i, le), (\"top_j\", Lc - le, Lc + anch_j)):\n        t = bb[end]\n        extra = t[\"n\"] - 2\n        if extra > 0:\n            # extra bars placed between the corner bars, second layer if they do not fit\n            a = cover + dst + t[\"d\"] / 2\n            ps = [-b / 2 + a + s * (b - 2 * a) / (t[\"n\"] - 1) for s in range(1, t[\"n\"] - 1)] if t.get(\"layers\", 1) == 1 \\\n                else [-b / 2 + a + s * (b - 2 * a) / max(extra - 1, 1) for s in range(extra)]\n            q = q_top if t.get(\"layers\", 1) == 1 else q_top - t[\"d\"] - 25\n            for p in ps:\n                shapes.append(bar(W(u0, p, q), W(u1, p, q), t[\"d\"]))\n    c = cover + dst / 2\n    for u in spacing_positions(Lc, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]\n        shapes += loop(cs, dst)\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- slabs\nomit = set(tuple(p) for p in D.get(\"omit_panels\", []))\nfor iz in range(1, len(levels)):\n    for iy in range(len(ys) - 1):\n        for ix in range(len(xs) - 1):\n            if (ix, iy, iz) in omit:\n                continue\n            s = Part.makeBox(xs[ix + 1] - xs[ix], ys[iy + 1] - ys[iy], t_slab,\n                             V(xs[ix], ys[iy], levels[iz] - t_slab))\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{ix}_{iy}_{iz}\")\n            o.Shape = s\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\ndoc.recompute()\nos.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)\ndoc.saveAs(OUT_PATH)\nstep_path = os.path.splitext(OUT_PATH)[0] + \".step\"\ntry:\n    import Import\n    Import.export([o for o in doc.Objects if o.isDerivedFrom(\"Part::Feature\")], step_path)\nexcept Exception as ex:  # pragma: no cover\n    print(\"STEP export failed:\", ex)\n\nifc_path = None\nif MAKE_IFC:\n    try:\n        import Arch\n        structs = []\n        for o in list(g_conc.Group) + list(g_slab.Group):\n            s = Arch.makeStructure(o)\n            name = o.Name\n            s.IfcType = \"Column\" if name.startswith(\"Col_\") else (\"Beam\" if name.startswith(\"Beam_\") else \"Slab\")\n            s.Label = o.Label\n            structs.append(s)\n        doc.recompute()\n        import importers.exportIFC as exportIFC\n        ifc_path = os.path.splitext(OUT_PATH)[0] + \".ifc\"\n        exportIFC.export(structs, ifc_path)\n        doc.save()\n    except Exception as ex:\n        ifc_path = None\n        print(\"IFC export skipped:\", ex)\n\nif GUI:\n    import FreeCADGui as Gui\n    Gui.SendMsgToActiveView(\"ViewFit\")\n    Gui.activeDocument().activeView().viewIsometric()\n\nn_obj = len(doc.Objects)\nprint(f\"RC model built: {n_obj} objects -> {OUT_PATH}; STEP -> {step_path}\" + (f\"; IFC -> {ifc_path}\" if ifc_path else \"\"))\n";
+const MACRO_PY = "\"\"\"RC frame macro generated by the photo-to-RC web tool (design data embedded below).\n\nRuns three ways:\n  1. headless:   RC_DESIGN=out/design.json RC_OUT=out/rc_frame.FCStd freecadcmd freecad_build.py\n  2. GUI macro:  Macro > Macros... > select this file (edit DESIGN_PATH below or set RC_DESIGN)\n  3. FreeCAD MCP: send this file's text to the `execute_code` tool, prefixed with\n                  RC_DESIGN_PATH = r\"/abs/path/design.json\"\n\nCreates: concrete columns / beams / slabs (Part solids, optionally BIM/Arch structures),\nlongitudinal bars and stirrups/ties as one compound per member, groups, colours,\nthen saves .FCStd and exports .step (+ .ifc when the BIM workbench is available).\nAll FreeCAD geometry is in millimetres.\n\"\"\"\nimport json\nimport math\nimport os\n\nimport FreeCAD as App\nimport Part\n\nV = App.Vector\nDESIGN_JSON = r\"\"\"__DESIGN_JSON__\"\"\"\nOUT_PATH = globals().get(\"RC_OUT_PATH\") or os.path.join(os.path.expanduser(\"~\"), \"rc_frame.FCStd\")\nMAKE_IFC = True\nD = json.loads(DESIGN_JSON)\n\nM = 1000.0\ncover = D[\"cover_m\"] * M\nmembers = D[\"members\"]\nlevels = [z * M for z in D[\"grid\"][\"levels\"]]\nxs = [x * M for x in D[\"grid\"][\"x\"]]\nys = [y * M for y in D[\"grid\"][\"y\"]]\nt_slab = D.get(\"slab\", {}).get(\"thickness\", 0.15) * M\n\ndoc = App.newDocument(\"RC_Frame\")\ng_conc = doc.addObject(\"App::DocumentObjectGroup\", \"Concrete\")\ng_reb = doc.addObject(\"App::DocumentObjectGroup\", \"Reinforcement\")\ng_slab = doc.addObject(\"App::DocumentObjectGroup\", \"Slabs\")\nGUI = App.GuiUp\n\n\ndef colour(obj, rgb, transp=0):\n    if GUI and hasattr(obj, \"ViewObject\") and obj.ViewObject:\n        obj.ViewObject.ShapeColor = rgb\n        obj.ViewObject.Transparency = transp\n\n\ndef p3(p):\n    return V(p[0] * M, p[1] * M, p[2] * M)\n\n\n# column dimensions at each plan node (for beam clear spans)\ncol_at = {}\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        key = (round(d[\"i\"][0], 4), round(d[\"i\"][1], 4))\n        col_at[key] = (d[\"b\"] * M, d[\"h\"] * M)\n\n\ndef bar(a, b, phi):\n    v = b - a\n    return Part.makeCylinder(phi / 2, v.Length, a, v.normalize() if v.Length else V(0, 0, 1))\n\n\ndef loop(corners, phi):\n    \"\"\"Closed rectangular stirrup from 4 corner points (centreline).\"\"\"\n    edges = []\n    for k in range(4):\n        a, b = corners[k], corners[(k + 1) % 4]\n        edges.append(bar(a, b, phi))\n    for c in corners:\n        edges.append(Part.makeSphere(phi / 2, c))\n    return edges\n\n\n# ---- detailed bars (bent per code) from the web tool / detailing module: lines + three-point arcs, swept solids\nDETAIL = D.get(\"detail\") or {}\n\n\ndef bar_solid(path, d):\n    \"\"\"Sweep a circle of diameter d along a centre-line made of lines and arcs (exact bends).\"\"\"\n    edges = []\n    for s in path:\n        a = V(*s[\"a\"]); b = V(*s[\"b\"])\n        if (b - a).Length < 1e-6:\n            continue\n        if s[\"t\"] == \"L\":\n            edges.append(Part.LineSegment(a, b).toShape())\n        else:\n            edges.append(Part.Arc(a, V(*s[\"m\"]), b).toShape())\n    wire = Part.Wire(edges)\n    e0 = edges[0]\n    p0 = e0.valueAt(e0.FirstParameter)\n    t0 = e0.tangentAt(e0.FirstParameter)\n    prof = Part.Wire(Part.makeCircle(d / 2.0, p0, t0))\n    try:\n        return wire.makePipeShell([prof], True, True)\n    except Exception:  # fall back to straight cylinders per edge\n        return Part.makeCompound([bar(e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter), d) for e in edges])\n\n\ndef detailed_shapes(bars):\n    out = []\n    for bar_ in bars:\n        solid = bar_solid(bar_[\"path\"], bar_[\"d\"])\n        cp = bar_.get(\"copies\")\n        if not cp:\n            out.append(solid)\n            continue\n        dv = V(*cp[\"dir\"])\n        for o in cp[\"offsets\"]:\n            c = solid.copy()\n            c.translate(dv * o)\n            out.append(c)\n    return out\n\n\ndef spacing_positions(L, s_end, s_mid, end_len, start=50.0):\n    pos, x = [], start\n    while x <= L - start + 1e-6:\n        pos.append(x)\n        in_end = end_len > 0 and (x < end_len or x > L - end_len)\n        x += s_end if in_end else s_mid\n    return pos\n\n\n# ------------------------------------------------------------------ columns\nfor n, d in members.items():\n    if d[\"kind\"] != \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    base = p3(d[\"i\"])\n    H = (d[\"j\"][2] - d[\"i\"][2]) * M\n    box = Part.makeBox(b, h, H, V(base.x - b / 2, base.y - h / 2, base.z))\n    obj = doc.addObject(\"Part::Feature\", f\"Col_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.80, 0.78, 0.72), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    phi, dst = bb[\"d\"], st[\"d\"]\n    shapes = []\n    z_top = base.z + H\n    for x, y in bb[\"xy\"]:\n        a = V(base.x + x, base.y + y, base.z)\n        shapes.append(bar(a, V(a.x, a.y, z_top), phi))\n    c = cover + dst / 2\n    for z in spacing_positions(H, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        zz = base.z + z\n        cs = [V(base.x - b / 2 + c, base.y - h / 2 + c, zz), V(base.x + b / 2 - c, base.y - h / 2 + c, zz),\n              V(base.x + b / 2 - c, base.y + h / 2 - c, zz), V(base.x - b / 2 + c, base.y + h / 2 - c, zz)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- beams\nfor n, d in members.items():\n    if d[\"kind\"] == \"column\":\n        continue\n    b, h = d[\"b\"] * M, d[\"h\"] * M\n    pi, pj = p3(d[\"i\"]), p3(d[\"j\"])\n    e = (pj - pi).normalize()\n    k = V(0, 0, 1)\n    nrm = k.cross(e)  # horizontal, across the beam\n    ci = col_at.get((round(d[\"i\"][0], 4), round(d[\"i\"][1], 4)), (0, 0))\n    cj = col_at.get((round(d[\"j\"][0], 4), round(d[\"j\"][1], 4)), (0, 0))\n    along_i = ci[0] if d[\"kind\"] == \"beam_x\" else ci[1]\n    along_j = cj[0] if d[\"kind\"] == \"beam_x\" else cj[1]\n    a0 = pi + e * (along_i / 2)\n    a1 = pj - e * (along_j / 2)\n    Lc = (a1 - a0).Length\n\n    def W(u, p, q, origin=a0):\n        \"\"\"local (u along, p across from axis, q up from soffit) -> world\"\"\"\n        return origin + e * u + nrm * p + k * (q - h)\n\n    # concrete box: built in local frame then placed\n    box = Part.makeBox(Lc, b, h)\n    pl = App.Placement()\n    pl.Base = a0 - nrm * (b / 2) - k * h\n    pl.Rotation = App.Rotation(V(1, 0, 0), e)\n    box.Placement = pl\n    obj = doc.addObject(\"Part::Feature\", f\"Beam_{n}\")\n    obj.Shape = box\n    obj.Label = f\"{d['mark']}_{n}\"\n    g_conc.addObject(obj)\n    colour(obj, (0.86, 0.84, 0.78), 0)\n\n    bb, st = d[\"bars\"], d[\"stirrups\"]\n    dst = st[\"d\"]\n    shapes = []\n    anch_i = max(along_i - cover - 10, 0)  # bars run into the column core\n    anch_j = max(along_j - cover - 10, 0)\n\n    def row(n_bars, phi, q, u0, u1):\n        a = cover + dst + phi / 2\n        ps = [0.0] if n_bars == 1 else [-b / 2 + a + s * (b - 2 * a) / (n_bars - 1) for s in range(n_bars)]\n        for p in ps:\n            shapes.append(bar(W(u0, p, q), W(u1, p, q), phi))\n\n    bot = bb[\"bottom\"]\n    per = math.ceil(bot[\"n\"] / bot[\"layers\"])\n    left = bot[\"n\"]\n    for L_ in range(bot[\"layers\"]):\n        nb = min(per, left); left -= nb\n        row(nb, bot[\"d\"], cover + dst + bot[\"d\"] / 2 + L_ * (bot[\"d\"] + 25), -anch_i, Lc + anch_j)\n    tc = bb[\"top_cont\"]\n    q_top = h - cover - dst - tc[\"d\"] / 2\n    row(2, tc[\"d\"], q_top, -anch_i, Lc + anch_j)\n    le = d.get(\"extra_top_len\", Lc / 4)\n    for end, u0, u1 in ((\"top_i\", -anch_i, le), (\"top_j\", Lc - le, Lc + anch_j)):\n        t = bb[end]\n        extra = t[\"n\"] - 2\n        if extra > 0:\n            # extra bars placed between the corner bars, second layer if they do not fit\n            a = cover + dst + t[\"d\"] / 2\n            ps = [-b / 2 + a + s * (b - 2 * a) / (t[\"n\"] - 1) for s in range(1, t[\"n\"] - 1)] if t.get(\"layers\", 1) == 1 \\\n                else [-b / 2 + a + s * (b - 2 * a) / max(extra - 1, 1) for s in range(extra)]\n            q = q_top if t.get(\"layers\", 1) == 1 else q_top - t[\"d\"] - 25\n            for p in ps:\n                shapes.append(bar(W(u0, p, q), W(u1, p, q), t[\"d\"]))\n    c = cover + dst / 2\n    for u in spacing_positions(Lc, st[\"s_end\"], st[\"s_mid\"], st[\"end_len\"]):\n        cs = [W(u, -b / 2 + c, c), W(u, b / 2 - c, c), W(u, b / 2 - c, h - c), W(u, -b / 2 + c, h - c)]\n        shapes += loop(cs, dst)\n    if DETAIL.get(n):\n        shapes = detailed_shapes(DETAIL[n])\n    r = doc.addObject(\"Part::Feature\", f\"Rebar_{n}\")\n    r.Shape = Part.makeCompound(shapes)\n    r.Label = f\"Rebar_{d['mark']}_{n}\"\n    g_reb.addObject(r)\n    colour(r, (0.70, 0.15, 0.12))\n\n# -------------------------------------------------------------------- slabs\nomit = set(tuple(p) for p in D.get(\"omit_panels\", []))\nfor iz in range(1, len(levels)):\n    for iy in range(len(ys) - 1):\n        for ix in range(len(xs) - 1):\n            if (ix, iy, iz) in omit:\n                continue\n            s = Part.makeBox(xs[ix + 1] - xs[ix], ys[iy + 1] - ys[iy], t_slab,\n                             V(xs[ix], ys[iy], levels[iz] - t_slab))\n            o = doc.addObject(\"Part::Feature\", f\"Slab_{ix}_{iy}_{iz}\")\n            o.Shape = s\n            g_slab.addObject(o)\n            colour(o, (0.75, 0.80, 0.85), 60)\n\ndoc.recompute()\nos.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)\ndoc.saveAs(OUT_PATH)\nstep_path = os.path.splitext(OUT_PATH)[0] + \".step\"\ntry:\n    import Import\n    Import.export([o for o in doc.Objects if o.isDerivedFrom(\"Part::Feature\")], step_path)\nexcept Exception as ex:  # pragma: no cover\n    print(\"STEP export failed:\", ex)\n\nifc_path = None\nif MAKE_IFC:\n    try:\n        import Arch\n        structs = []\n        for o in list(g_conc.Group) + list(g_slab.Group):\n            s = Arch.makeStructure(o)\n            name = o.Name\n            s.IfcType = \"Column\" if name.startswith(\"Col_\") else (\"Beam\" if name.startswith(\"Beam_\") else \"Slab\")\n            s.Label = o.Label\n            structs.append(s)\n        doc.recompute()\n        import importers.exportIFC as exportIFC\n        ifc_path = os.path.splitext(OUT_PATH)[0] + \".ifc\"\n        exportIFC.export(structs, ifc_path)\n        doc.save()\n    except Exception as ex:\n        ifc_path = None\n        print(\"IFC export skipped:\", ex)\n\nif GUI:\n    import FreeCADGui as Gui\n    Gui.SendMsgToActiveView(\"ViewFit\")\n    Gui.activeDocument().activeView().viewIsometric()\n\nn_obj = len(doc.Objects)\nprint(f\"RC model built: {n_obj} objects -> {OUT_PATH}; STEP -> {step_path}\" + (f\"; IFC -> {ifc_path}\" if ifc_path else \"\"))\n";
 // ===== RC Frame Studio — UI =====
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? "–" : (+v).toFixed(d);
@@ -1418,12 +1827,42 @@ function runNow() {
     const t0 = performance.now(), work = JSON.parse(JSON.stringify(cfg)), out = RC.run(work, opts);
     const fails = Object.values(out.design).filter(d => !d.ok).length, grown = Object.keys(work.member_overrides || {}).length;
     state.result = out; state.cfgUsed = work; state.opts = opts; state.dwgCache = null;
+    // stage 5: reinforcement detailing (code rules -> bent bars -> checks -> schedule)
+    const P0 = RC.designPayload(work, out.fr, out.res, out.design); P0.mat = out.res.meta.mat;
+    state.detail = DET.detailAll(P0, opts.lateral === "seismic");
+    state.pipe = buildPipeline(cfg, opts, out, state.detail, performance.now() - t0);
     if (!state.selected || !out.design[state.selected]) state.selected = pickDefault(out.design);
     if (!comboList().includes(state.combo) || state.comboAuto) { const l = comboList(); state.combo = l.includes("ULS_G") ? "ULS_G" : l[1] || "ENV"; state.comboAuto = true; }
     setStatus("runStatus", "run.ok", { n: Object.keys(out.design).length, ms: Math.round(performance.now() - t0), drop: out.fr.dropped.length ? t("run.drop", { n: out.fr.dropped.length }) : "", grow: grown ? t("run.grow", { n: grown }) : "", fail: fails ? t("run.fail", { n: fails }) : "" });
     renderAll();
     return true;
   } catch (e) { setStatus("runStatus", e.key || null, e.key ? e.p : { raw: (e && e.message) || String(e) }, true); return false; }
+}
+// deterministic pipeline: each stage has explicit inputs, outputs and pass/fail checks
+function buildPipeline(cfg, opts, out, detail, ms) {
+  const { fr, res, design } = out, ds = Object.values(design);
+  const eqMax = Math.max(...res.equilibrium.map(e => e.ratio));
+  const uFail = ds.filter(d => !d.ok).length;
+  const inHash = RC.hash({ cfg, opts }), outHash = RC.hash({ d: RC.designPayload(cfg, fr, res, design), b: detail.summary });
+  return { inHash, outHash, ms, stages: [
+    { id: "input", ok: true, info: t("pp.input", { h: inHash, x: fr.xs.length - 1, y: fr.ys.length - 1, z: fr.zs.length - 1 }) },
+    { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
+    { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
+    { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
+    { id: "detail", ok: detail.summary.nFail === 0, info: t("pp.detail", { b: detail.summary.nBars, c: detail.summary.nChecks, f: detail.summary.nFail }) },
+    { id: "export", ok: true, info: t("pp.export", { h: outHash }) }
+  ] };
+}
+function renderPipeline() {
+  const P = state.pipe, box = $("pipeline"); if (!P) return;
+  box.replaceChildren(...P.stages.map((s, k) => {
+    const d = el("div", null, "pstage " + (s.ok ? "ok" : "bad"));
+    const top = el("div", null, "ptop"); top.append(el("span", String(k + 1), "pn"), el("b", t("pp.s." + s.id)), el("span", s.ok ? "✓" : "✗", "pmark"));
+    d.append(top, el("span", s.info, "pinfo")); return d;
+  }));
+  const lines = $("pipeLines"); lines.replaceChildren();
+  for (const s of P.stages) { lines.append(el("div", `${t("pp.s." + s.id)} — ${s.info}`, "pline " + (s.ok ? "" : "bad"))); for (const L of s.lines || []) lines.append(el("div", L, "pline sub")); }
+  lines.append(el("div", t("pp.determ", { a: P.inHash, b: P.outHash }), "pline"));
 }
 function pickDefault(design) {
   const cols = Object.values(design).filter(d => d.kind === "column" && d.level === 1).sort((a, b) => (b.utilisation || 0) - (a.utilisation || 0));
@@ -1471,20 +1910,33 @@ function initViewer() {
   V.scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.85));
   const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(30, 50, 20); V.scene.add(dl);
   new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.updateProjectionMatrix(); V.dirty = true; }).observe(cv);
-  const pts = new Map(); let pinch = 0, moved = 0, pan = false;
-  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pan = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
+  const pts = new Map(); let g2 = null, moved = 0, pan = false;
+  const panBy = (dx, dy) => { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); };
+  const two = () => { const [a, b] = [...pts.values()]; return { mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; };
+  cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pan = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("pointermove", e => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.r = Math.min(Math.max(V.r * pinch / d, 1), 600); pinch = d; }
-    else if (pan) { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); }
+    if (pts.size === 2) {           // two fingers: move together = pan, spread/pinch = zoom
+      const g = two();
+      if (g2) { panBy(g.mx - g2.mx, g.my - g2.my); if (g.d > 10 && g2.d > 10) V.r = Math.min(Math.max(V.r * g2.d / g.d, 1), 600); }
+      g2 = g;
+    }
+    else if (pan) panBy(dx, dy);
     else { V.th += dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
     V.dirty = true;
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
+  cv.addEventListener("pointerdown", () => { if (pts.size === 2) { g2 = two(); moved = 99; } });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) g2 = null; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-  cv.addEventListener("wheel", e => { e.preventDefault(); V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * 0.0012), 1), 600); V.dirty = true; }, { passive: false });
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const trackpadPan = !e.ctrlKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 0.5 || Math.abs(e.deltaY) < 50);
+    if (trackpadPan) panBy(-e.deltaX, -e.deltaY);                 // two-finger scroll on a trackpad
+    else V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)), 1), 600); // wheel or pinch
+    V.dirty = true;
+  }, { passive: false });
   cv.addEventListener("dblclick", fitView);
   const loop = () => { if (V.dirty) { placeCamera(); V.renderer.render(V.scene, V.camera); placeLabels(); V.dirty = false; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
@@ -1502,7 +1954,7 @@ function fitView() {
 function focusSel() { const d = state.result.design[state.selected]; if (!d) return; V.target.copy(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2])); V.r = Math.max(d.length * 1.6, 3); V.dirty = true; }
 const C3 = n => new THREE.Color(css(n) || "#999");
 function addLabel(pos, text, cls) {
-  const c = cls || "", pri = c.includes("sel") ? 0 : c.includes("axis") ? 1 : c.includes("dim") ? 2 : 3;
+  const c = cls || "", pri = c.includes("mx") || c.includes("mn") ? 0 : c.includes("sel") ? 1 : c.includes("axis") ? 2 : c.includes("dim") ? 3 : 4;
   const e = el("div", text, "lab " + c); $("labels").append(e); V.labels.push({ pos, e, pri, n: V.labels.length });
 }
 function placeLabels() {
@@ -1542,6 +1994,7 @@ function buildScene() {
     const m = new THREE.Mesh(g, mat); m.position.copy(c); m.userData.name = d.name; V.group.add(m); V.meshes[d.name] = m;
     if (!fe) { const ed = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: C3("--muted"), transparent: true, opacity: 0.35 })); ed.position.copy(c); V.group.add(ed); }
   }
+  $("viewer").classList.toggle("fe", fe); if (!fe) renderContour(null);
   if (fe) buildFE(); else V.group.add(rebarMesh(V.showAll ? Object.keys(design) : [sel].filter(Boolean)));
   V.slabs = new THREE.Group();
   const tt = (state.cfgUsed.slab || {}).thickness || 0.15, sm = new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.08 : 0.18, depthWrite: false });
@@ -1552,11 +2005,28 @@ function buildScene() {
   }
   V.slabs.visible = V.showSlab; V.group.add(V.slabs);
   const span = Math.max(fr.xs[fr.xs.length - 1], fr.ys[fr.ys.length - 1]) + 8;
-  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), C3("--line"), C3("--line")); grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); V.group.add(grid);
+  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), C3("--line"), C3("--line")); grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); grid.visible = !fe; V.group.add(grid);
   if (V.showDims) buildDims();
   const d = design[sel];
   if (d) addLabel(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2 + (d.kind === "column" ? 0 : 0.25)]), `${d.mark} ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`, "sel");
   V.scene.add(V.group); renderLegend(); V.dirty = true;
+}
+// ANSYS-style 9-band contour map (blue = minimum ... red = maximum)
+const BANDS = ["#0000ff", "#00b2ff", "#00ffff", "#00ffb2", "#00ff00", "#b2ff00", "#ffff00", "#ffb200", "#ff0000"].map(c => new THREE.Color(c));
+function band(v, lo, hi) { if (!(hi > lo)) return BANDS[4]; return BANDS[Math.min(8, Math.max(0, Math.floor((v - lo) / (hi - lo) * 9)))]; }
+function renderContour(info) {
+  const box = $("contour");
+  if (!info) { box.hidden = true; return; }
+  box.hidden = false;
+  const head = el("div", null, "chead"); head.append(el("b", info.title), el("span", info.sub));
+  const bar = el("div", null, "cbar");
+  for (let k = 8; k >= 0; k--) {
+    const row = el("div", null, "crow"), sw = el("i"); sw.style.background = "#" + BANDS[k].getHexString();
+    const v = info.lo + (info.hi - info.lo) * (k + 1) / 9; row.append(sw, el("span", fmt(v, info.dec)));
+    if (k === 0) row.append(el("span", fmt(info.lo, info.dec), "cmin"));
+    bar.append(row);
+  }
+  box.replaceChildren(head, bar, el("div", info.foot, "cfoot"));
 }
 function lineSeg(pts, color, opacity = 1) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
 function buildDims() {
@@ -1576,7 +2046,7 @@ function buildDims() {
 function buildFE() {
   const { design, res } = state.result, segs = [];
   for (const d of Object.values(design)) segs.push(toThree(d.i), toThree(d.j));
-  V.group.add(lineSeg(segs, C3("--ink"), 0.9));
+  V.group.add(lineSeg(segs, C3("--ink"), 0.55));
   const sg = new THREE.BoxGeometry(0.35, 0.12, 0.35), sm = new THREE.MeshStandardMaterial({ color: C3("--muted") });
   for (const n of res.nodeList) if (n.fixed) { const m = new THREE.Mesh(sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, -0.06, 0)); V.group.add(m); }
   const type = state.diag, size = modelSize(), k = Math.pow(2, state.dscale);
@@ -1588,93 +2058,76 @@ function buildFE() {
     const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? [0, 0, -1] : [0, 0, 1]]];
     for (const [key, dir] of parts) items.push({ d, dir, dg: diagram(d.name, key) });
   }
-  let peak = 1e-9; for (const it of items) for (const v of it.dg.hi.concat(it.dg.lo)) peak = Math.max(peak, Math.abs(v));
-  const s = size * 0.09 * k / peak, cPos = C3("--steel"), cNeg = C3("--rebar"), cands = [];
-  for (const { d, dir, dg } of items) {
-    const n = dg.hi.length, base = Array.from({ length: n }, (_, q) => [0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * q / (n - 1)));
-    for (const [arr, col] of dg.single ? [[dg.hi, null]] : [[dg.hi, cPos], [dg.lo, cNeg]]) {
+  let lo = Infinity, hi = -Infinity, mx = null, mn = null;
+  for (const it of items) for (const arr of [it.dg.hi, it.dg.lo]) arr.forEach((v, q) => { if (v > hi) { hi = v; mx = { it, q, arr }; } if (v < lo) { lo = v; mn = { it, q, arr }; } });
+  const peak = Math.max(Math.abs(lo), Math.abs(hi), 1e-9), s = size * 0.09 * k / peak, edge = new THREE.Color(0x202020);
+  const at = (it, arr, q, f = 1) => { const n = arr.length, d = it.d; return toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * q / (n - 1) + it.dir[a] * arr[q] * s * f)); };
+  const pos = [], cols = [], outl = [];
+  for (const it of items) {
+    const { d, dg } = it, n = dg.hi.length;
+    for (const arr of dg.single ? [dg.hi] : [dg.hi, dg.lo]) {
       if (arr.every(v => Math.abs(v) < peak * 1e-4)) continue;
-      const pos = [], cols = [], outl = [];
       for (let q = 0; q < n - 1; q++) {
-        const b0 = toThree(base[q]), b1 = toThree(base[q + 1]);
-        const p0 = toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s)), p1 = toThree(base[q + 1].map((v, a) => v + dir[a] * arr[q + 1] * s));
-        for (const p of [b0, b1, p1, b0, p1, p0]) pos.push(p.x, p.y, p.z);
-        const cc = col || ((arr[q] + arr[q + 1]) >= 0 ? cPos : cNeg); for (let r = 0; r < 6; r++) cols.push(cc.r, cc.g, cc.b);
+        const b0 = at(it, arr, q, 0), b1 = at(it, arr, q + 1, 0), p0 = at(it, arr, q), p1 = at(it, arr, q + 1), c = band((arr[q] + arr[q + 1]) / 2, lo, hi);
+        for (const p of [b0, b1, p1, b0, p1, p0]) { pos.push(p.x, p.y, p.z); cols.push(c.r, c.g, c.b); }
         outl.push(p0, p1);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
-      V.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })));
-      V.group.add(lineSeg(outl, col || cPos, 0.9));
-      let qi = 0; arr.forEach((v, q) => { if (Math.abs(v) > Math.abs(arr[qi])) qi = q; });
-      const isSel = d.name === state.selected;
-      for (const q of new Set(isSel ? [0, n - 1, qi] : [qi])) cands.push({ v: arr[q], p: toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s * 1.12)), sel: isSel });
     }
   }
-  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, fmt(c.v, 1), (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  V.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })));
+  V.group.add(lineSeg(outl, edge, 0.6));
+  if (mx) addLabel(at(mx.it, mx.arr, mx.q, 1.15), `MX ${fmt(hi, 1)}`, "mx");
+  if (mn) addLabel(at(mn.it, mn.arr, mn.q, 1.15), `MN ${fmt(lo, 1)}`, "mn");
+  const sel = items.filter(it => it.d.name === state.selected);
+  for (const it of sel) for (const arr of it.dg.single ? [it.dg.hi] : [it.dg.hi, it.dg.lo]) { const n = arr.length; let qi = 0; arr.forEach((v, q) => { if (Math.abs(v) > Math.abs(arr[qi])) qi = q; }); for (const q of new Set([0, n - 1, qi])) if (Math.abs(arr[q]) > peak * 1e-3) addLabel(at(it, arr, q, 1.12), fmt(arr[q], 1), "sel"); }
+  renderContour({ title: t(type === "M" ? "an.M" : "an.V"), sub: `${comboLabel()} · ${t("an.unit")} ${type === "M" ? "kNm" : "kN"}`, lo, hi, dec: 1, foot: t("an.foot", { mx: fmt(hi, 1), mn: fmt(lo, 1) }) });
 }
 function buildAxial() {
-  const { design } = state.result; let peak = 1e-9; const vals = {};
-  for (const d of Object.values(design)) { const dg = diagram(d.name, "N"), hi = Math.max(...dg.hi), lo = Math.min(...dg.lo), v = Math.abs(hi) >= Math.abs(lo) ? hi : lo; vals[d.name] = { v, hi, lo }; peak = Math.max(peak, Math.abs(v)); }
-  const cC = C3("--steel"), cT = C3("--rebar"), base = C3("--soft"), cands = [];
-  for (const d of Object.values(design)) {
-    const { v, hi, lo } = vals[d.name], f = Math.min(Math.abs(v) / peak, 1);
-    V.meshes[d.name].material = new THREE.MeshStandardMaterial({ color: base.clone().lerp(v >= 0 ? cC : cT, 0.25 + 0.75 * f), transparent: true, opacity: 0.85 });
-    cands.push({ v, p: toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2)), sel: d.name === state.selected, txt: state.combo === "ENV" ? `${fmt(hi, 0)} / ${fmt(lo, 0)}` : fmt(v, 0) });
-  }
-  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, c.txt, (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+  const { design } = state.result; const vals = {}; let lo = Infinity, hi = -Infinity, mxN = null, mnN = null;
+  for (const d of Object.values(design)) { const dg = diagram(d.name, "N"), h = Math.max(...dg.hi), l = Math.min(...dg.lo), v = Math.abs(h) >= Math.abs(l) ? h : l; vals[d.name] = { v, h, l }; if (h > hi) { hi = h; mxN = d; } if (l < lo) { lo = l; mnN = d; } }
+  for (const d of Object.values(design)) V.meshes[d.name].material = new THREE.MeshStandardMaterial({ color: band(vals[d.name].v, lo, hi), roughness: 0.8, transparent: true, opacity: 0.95 });
+  const mid = d => toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2));
+  if (mxN) addLabel(mid(mxN), `MX ${fmt(hi, 0)}`, "mx");
+  if (mnN) addLabel(mid(mnN), `MN ${fmt(lo, 0)}`, "mn");
+  const sd = design[state.selected]; if (sd) addLabel(mid(sd), state.combo === "ENV" ? `${fmt(vals[sd.name].h, 0)} / ${fmt(vals[sd.name].l, 0)}` : fmt(vals[sd.name].v, 0), "sel");
+  renderContour({ title: t("an.N"), sub: `${comboLabel()} · ${t("an.unit")} kN · ${t("an.comp")}`, lo, hi, dec: 0, foot: t("an.foot", { mx: fmt(hi, 0), mn: fmt(lo, 0) }) });
 }
 function buildDeformed(target) {
   const { design, res, fr } = state.result, m = res.meta;
   let cname = state.combo; if (cname === "ENV") cname = Object.keys(m.sls)[0] || Object.keys(m.combos)[0];
   const fac = comboFactors(cname), Dg = {};
   for (const n of res.nodeList) Dg[n.key] = n.fixed ? [0, 0, 0] : [0, 1, 2].map(k => Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0));
-  const shapes = []; let umax = 1e-12;
+  const shapes = []; let umax = 1e-12, best = null;
   for (const d of Object.values(design)) {
     const e = res.elem[d.name], R = e.R, ui = Dg[fr.members[d.name].ni.join("_")], uj = Dg[fr.members[d.name].nj.join("_")];
     const v = RC.relDefl(combine(d.name, fac, "M"), d.length, e.EIz), w = RC.relDefl(combine(d.name, fac, "My").map(x => -x), d.length, e.EIy), n = v.length, pts = [];
-    for (let q = 0; q < n; q++) { const s = q / (n - 1), u = [0, 1, 2].map(a => ui[a] + (uj[a] - ui[a]) * s + R[1][a] * v[q] + R[2][a] * w[q]); umax = Math.max(umax, Math.hypot(...u)); pts.push({ s, u }); }
+    for (let q = 0; q < n; q++) { const s = q / (n - 1), u = [0, 1, 2].map(a => ui[a] + (uj[a] - ui[a]) * s + R[1][a] * v[q] + R[2][a] * w[q]), mag = Math.hypot(...u); if (mag > umax) { umax = mag; best = { d, s, u }; } pts.push({ s, u, mag }); }
     shapes.push({ d, pts });
   }
-  const amp = target / umax, segs = [];
-  for (const { d, pts } of shapes) for (let q = 0; q < pts.length - 1; q++) for (const P of [pts[q], pts[q + 1]]) segs.push(toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * P.s + P.u[a] * amp)));
-  V.group.add(lineSeg(segs, C3("--sel"), 1));
-  let best = null; for (const n of res.nodeList) { const u = Dg[n.key], mag = Math.hypot(...u); if (!best || mag > best.mag) best = { n, mag, u }; }
-  if (best) addLabel(toThree(best.n.p.map((v, a) => v + best.u[a] * amp)), `${fmt(best.mag * 1000, 1)} mm`, "neg sel");
+  const amp = target / umax, pos = [], cols = [];
+  const P = (d, p) => toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * p.s + p.u[a] * amp));
+  for (const { d, pts } of shapes) for (let q = 0; q < pts.length - 1; q++) for (const p of [pts[q], pts[q + 1]]) { const v = P(d, p), c = band(p.mag, 0, umax); pos.push(v.x, v.y, v.z); cols.push(c.r, c.g, c.b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  V.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true })));
+  if (best) addLabel(P(best.d, best), `MX ${fmt(umax * 1000, 2)} mm`, "mx");
   V.deformInfo = { combo: cname, amp };
+  renderContour({ title: t("an.D"), sub: `${cname} · ${t("an.unit")} mm · ×${fmt(amp, 0)}`, lo: 0, hi: umax * 1000, dec: 2, foot: t("an.footD", { mx: fmt(umax * 1000, 2) }) });
 }
-function rebarSegments(d) {
-  const cover = state.result.res.meta.mat.cover * 1000, segs = [];
-  const S = (a, b, phi, ty) => segs.push([a, b, Math.max(phi / 2000, 0.006), ty]);
-  const spacing = (L, se, sm, elen, st = 50) => { const p = []; let x = st; while (x <= L - st + 1e-6) { p.push(x); x += (elen > 0 && (x < elen || x > L - elen)) ? se : sm; } return p; };
-  if (d.kind === "column") {
-    const b = d.b * 1000, h = d.h * 1000, H = d.length * 1000, st = d.stirrups, c = cover + st.d / 2, P = (x, y, z) => [d.i[0] + x / 1000, d.i[1] + y / 1000, d.i[2] + z / 1000];
-    for (const [x, y] of d.bars.xy) S(P(x, y, 0), P(x, y, H), d.bars.d, 0);
-    for (const z of spacing(H, st.s_end, st.s_mid, st.end_len)) { const cs = [P(-b / 2 + c, -h / 2 + c, z), P(b / 2 - c, -h / 2 + c, z), P(b / 2 - c, h / 2 - c, z), P(-b / 2 + c, h / 2 - c, z)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], st.d, 1); }
-    return segs;
+function rebarSegments(name, perQuarter) {
+  const segs = [], det = state.detail.members[name]; if (!det) return segs;
+  for (const bar of det.bars) {
+    const pts = DET.polyline(bar.path, perQuarter), r = Math.max(bar.d / 2000, 0.005), ty = bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie" ? 1 : 0;
+    const offs = bar.copies ? bar.copies.offsets : [0], dir = bar.copies ? bar.copies.dir : [0, 0, 0];
+    for (const o of offs) for (let k = 0; k < pts.length - 1; k++) {
+      const A = pts[k], B = pts[k + 1];
+      segs.push([[(A[0] + dir[0] * o) / 1000, (A[1] + dir[1] * o) / 1000, (A[2] + dir[2] * o) / 1000], [(B[0] + dir[0] * o) / 1000, (B[1] + dir[1] * o) / 1000, (B[2] + dir[2] * o) / 1000], r, ty]);
+    }
   }
-  const b = d.b * 1000, h = d.h * 1000, ax = d.kind === "beam_x" ? 0 : 1, ai = colAt(d.i)[ax] * 1000, aj = colAt(d.j)[ax] * 1000;
-  const Lc = d.length * 1000 - ai / 2 - aj / 2, st = d.stirrups, dst = st.d, bb = d.bars;
-  const P = (u, p, q) => { const o = d.i.slice(); o[ax] += (ai / 2 + u) / 1000; o[1 - ax] += (ax === 0 ? p : -p) / 1000; o[2] = d.i[2] - (h - q) / 1000; return o; };
-  const anchI = Math.max(ai - cover - 10, 0), anchJ = Math.max(aj - cover - 10, 0);
-  const row = (n, phi, q, u0, u1) => { const a = cover + dst + phi / 2; const ps = n === 1 ? [0] : Array.from({ length: n }, (_, s) => -b / 2 + a + s * (b - 2 * a) / (n - 1)); for (const p of ps) S(P(u0, p, q), P(u1, p, q), phi, 0); };
-  const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
-  for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; row(k, bot.d, cover + dst + bot.d / 2 + L * (bot.d + 25), -anchI, Lc + anchJ); }
-  const tc = bb.top_cont, qTop = h - cover - dst - tc.d / 2; row(2, tc.d, qTop, -anchI, Lc + anchJ);
-  const le = d.extra_top_len;
-  for (const [end, u0, u1] of [["top_i", -anchI, le], ["top_j", Lc - le, Lc + anchJ]]) {
-    const tb = bb[end], extra = tb.n - 2; if (extra <= 0) continue;
-    const a = cover + dst + tb.d / 2, one = (tb.layers || 1) === 1, q = one ? qTop : qTop - tb.d - 25;
-    const ps = one ? Array.from({ length: tb.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (tb.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
-    for (const p of ps) S(P(u0, p, q), P(u1, p, q), tb.d, 0);
-  }
-  const c = cover + dst / 2;
-  for (const u of spacing(Lc, st.s_end, st.s_mid, st.end_len)) { const cs = [P(u, -b / 2 + c, c), P(u, b / 2 - c, c), P(u, b / 2 - c, h - c), P(u, -b / 2 + c, h - c)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], dst, 1); }
   return segs;
 }
 function rebarMesh(names) {
-  const segs = []; for (const n of names) segs.push(...rebarSegments(state.result.design[n]));
+  const pq = names.length > 3 ? 2 : 6, segs = []; for (const n of names) segs.push(...rebarSegments(n, pq));
   const grp = new THREE.Group();
   for (const ty of [0, 1]) {
     const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
@@ -1682,6 +2135,11 @@ function rebarMesh(names) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yA = new THREE.Vector3(0, 1, 0);
     ss.forEach(([a, b, r], k) => { const A = toThree(a), B = toThree(b), dir = B.clone().sub(A), L = dir.length() || 1e-6; q.setFromUnitVectors(yA, dir.normalize()); m4.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, L, r)); im.setMatrixAt(k, m4); });
     grp.add(im);
+    if (names.length <= 3) { // smooth joints at bends for the inspected member
+      const js = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), im.material, ss.length);
+      ss.forEach(([a, , r], k) => { m4.compose(toThree(a), new THREE.Quaternion(), new THREE.Vector3(r, r, r)); js.setMatrixAt(k, m4); });
+      grp.add(js);
+    }
   }
   return grp;
 }
@@ -1693,14 +2151,11 @@ function pick(e) {
 }
 function select(name) { state.selected = name; buildScene(); renderPane(); }
 function renderLegend() {
-  const items = [], sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
-  if (state.step === "fe") {
-    if (state.diag === "M") items.push(sw("var(--steel)", t("lg.Mpos")), sw("var(--rebar)", t("lg.Mneg")), el("span", "kNm"));
-    else if (state.diag === "V") items.push(sw("var(--steel)", t("lg.pos")), sw("var(--rebar)", t("lg.neg")), el("span", "kN"));
-    else if (state.diag === "N") items.push(sw("var(--steel)", t("lg.comp")), sw("var(--rebar)", t("lg.tens")), el("span", "kN"));
-    else items.push(sw("var(--sel)", t("lg.defo", { c: V.deformInfo ? V.deformInfo.combo : "" })));
-  } else items.push(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
-  $("legend").replaceChildren(...items);
+  // FE step uses the contour legend (renderContour); the rebar/export steps use this one
+  if (state.step === "fe") { $("legend").hidden = true; return; }
+  const sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
+  $("legend").hidden = false;
+  $("legend").replaceChildren(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
 }
 
 // ---------------------------------------------------------------- section SVG (rebar step)
@@ -1732,7 +2187,7 @@ function sectionSVG(d, where) {
 }
 
 // ---------------------------------------------------------------- panes
-const SUBS = { fe: ["forces", "frame", "loads"], rebar: ["member", "table"], export: ["dwg", "files"] };
+const SUBS = { fe: ["forces", "frame", "loads"], rebar: ["member", "checks", "bbs", "table"], export: ["dwg", "files"] };
 function kvList(rows) { const dl = el("dl", null, "kv"); for (const [k, v] of rows) dl.append(el("dt", k), el("dd", v)); return dl; }
 function table(heads, rows, onRow) {
   const tb = el("table"), th = el("thead"), hr = el("tr"); heads.forEach(h => hr.append(el("th", h))); th.append(hr);
@@ -1747,7 +2202,7 @@ function renderSubtabs() {
 }
 function renderPane() {
   if (!state.result) return;
-  const f = { forces: paneForces, frame: paneFrame, loads: paneLoads, member: paneMember, table: paneTable, dwg: paneDwg, files: paneFiles }[state.sub[state.step]];
+  const f = { forces: paneForces, frame: paneFrame, loads: paneLoads, member: paneMember, checks: paneChecks, bbs: paneBBS, table: paneTable, dwg: paneDwg, files: paneFiles }[state.sub[state.step]];
   $("pane").replaceChildren(...f());
 }
 function paneForces() {
@@ -1822,7 +2277,35 @@ function paneMember() {
     [t("rb.defl"), d.deflection ? `${fmt(d.deflection.mm, 1)} / ${fmt(d.deflection.limit, 0)} mm` : "—"]]; }
   const right = el("div"); right.append(kvList(rows));
   if (d.checks.length) { const ul = el("ul", null, "checks"); d.checks.forEach(c => ul.append(el("li", chk(c)))); right.append(ul); }
-  grid.append(secs, right); return [head, grid];
+  grid.append(secs, right);
+  const det = state.detail.members[d.name], out = [head, grid];
+  if (det) {
+    out.push(el("h4", t("dt.title"), "subhead"));
+    out.push(table([t("dt.item"), t("dt.ref"), t("dt.req"), t("dt.prov"), t("dt.res")], det.checks.map(c => ({ fail: !c.ok, cells: [dkLabel(c), c.ref, c.unit ? `${c.req} ${c.unit}` : "—", c.unit ? `${c.prov} ${c.unit}` : t("dt.cont"), c.ok ? "✓" : "✗"] }))));
+    const rows = state.detail.schedule.filter(r => r.mark === d.mark).map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n)] }));
+    out.push(el("h4", t("dt.bbsMember", { m: d.mark }), "subhead"), table([t("bbs.bar"), t("bbs.role"), "Ø", t("bbs.shape"), t("bbs.len"), t("bbs.nPer")], rows));
+  }
+  return out;
+}
+function dkLabel(c) {
+  return t("dk." + c.key) + (c.end ? " · " + t("dt.end", { e: c.end }) : "") + (c.tail ? " · " + t("dt.tail", { t: c.tail }) : "") + (c.D ? " · D=" + c.D + " mm" : "") + (c.n ? " · " + t("dt.nct", { n: c.n }) : "") + (c.ang ? " · " + c.ang + "°" : "");
+}
+function paneChecks() {
+  const agg = new Map(), fails = [];
+  for (const [n, m] of Object.entries(state.detail.members)) for (const c of m.checks) {
+    if (!agg.has(c.key)) agg.set(c.key, { key: c.key, ref: c.ref, n: 0, fail: 0 }); const a = agg.get(c.key); a.n++; if (!c.ok) { a.fail++; fails.push({ n, c }); }
+  }
+  const s = state.detail.summary, out = [el("p", t("dt.summary", { n: s.nChecks, f: s.nFail, b: s.nBars, kg: fmt(s.kg, 0) }), "note")];
+  out.push(table([t("dt.item"), t("dt.ref"), t("dt.count"), t("dt.fails")], [...agg.values()].map(a => ({ fail: a.fail > 0, cells: [t("dk." + a.key), a.ref, String(a.n), String(a.fail)] }))));
+  if (fails.length) out.push(el("h4", t("dt.failList"), "subhead"), table([t("th.member"), t("dt.item"), t("dt.req"), t("dt.prov")], fails.map(({ n, c }) => ({ name: n, fail: true, cells: [n, dkLabel(c), `${c.req} ${c.unit}`, `${c.prov} ${c.unit}`] })), r => select(r.name)));
+  out.push(el("p", t("dt.method"), "note"));
+  return out;
+}
+function paneBBS() {
+  const sc = state.detail.schedule, tot = sc.reduce((a, r) => a + r.kg, 0);
+  const rows = sc.map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n), String(r.members), String(r.total), fmt(r.kg, 1)] }));
+  rows.push({ cells: [t("bbs.total"), "", "", "", "", "", "", String(sc.reduce((a, r) => a + r.total, 0)), fmt(tot, 0)] });
+  return [el("p", t("bbs.note"), "note"), table([t("bbs.bar"), t("bbs.role"), "Ø", t("bbs.shape"), t("bbs.len"), t("bbs.nPer"), t("bbs.members"), t("bbs.total"), "kg"], rows)];
 }
 function paneTable() {
   const ds = Object.values(state.result.design).sort((a, b) => (a.kind === "column" ? 0 : 1) - (b.kind === "column" ? 0 : 1) || a.level - b.level || a.name.localeCompare(b.name));
@@ -1873,11 +2356,17 @@ function setStep(step) {
   renderSubtabs(); buildScene(); renderPane();
 }
 function renderComboSel() { const s = $("comboSel"); s.replaceChildren(...comboList().map(c => new Option(c === "ENV" ? t("v.env") : c, c))); s.value = state.combo; }
-function renderAll() { renderKPIs(); renderComboSel(); if (!state.fitted) { fitView(); state.fitted = true; } buildScene(); renderSubtabs(); renderPane(); }
+function renderAll() { renderPipeline(); renderKPIs(); renderComboSel(); if (!state.fitted) { fitView(); state.fitted = true; } buildScene(); renderSubtabs(); renderPane(); }
 
 // ---------------------------------------------------------------- exports
 const fname = () => (state.cfgUsed.project || "rc_frame").replace(/[^\w一-龥À-ɏ-]+/g, "_").slice(0, 40) || "rc_frame";
-function designPayload() { return RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design); }
+function designPayload() {
+  const P = RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design);
+  P.mat = state.result.res.meta.mat; P.detail = {};
+  for (const [n, m] of Object.entries(state.detail.members)) P.detail[n] = m.bars.map(b => ({ role: b.role, d: b.d, shape: b.shape, path: b.path.map(sg => sg.t === "L" ? { t: "L", a: sg.a.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)) } : { t: "A", a: sg.a.map(v => +v.toFixed(1)), m: sg.m.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)), r: +sg.r.toFixed(1), ang: sg.ang }), copies: b.copies ? { dir: b.copies.dir, offsets: b.copies.offsets.map(v => +v.toFixed(1)) } : null }));
+  P.schedule = state.detail.schedule; P.fingerprint = state.pipe.outHash;
+  return P;
+}
 function macroText() { const json = JSON.stringify(designPayload()); return MACRO_PY.replace("__DESIGN_JSON__", () => json); }
 function reportMd() {
   const { res, design } = state.result, m = res.meta, L = [];

@@ -110,6 +110,8 @@
 
   <section class="sheet" aria-label="results">
     <div class="kpis" id="kpis"></div>
+    <div class="pipeline" id="pipeline" aria-label="pipeline"></div>
+    <details class="pipedet"><summary data-i18n="pp.details"></summary><div id="pipeLines"></div></details>
     <div class="steptabs" role="tablist">
       <button role="tab" data-step="fe"><span class="n">2</span><span data-i18n="flow.fe"></span></button>
       <button role="tab" data-step="rebar"><span class="n">3</span><span data-i18n="flow.rebar"></span></button>
@@ -118,6 +120,7 @@
     <div class="viewer" id="viewer">
       <canvas id="cv" data-i18n-aria="v.aria"></canvas>
       <div class="labels" id="labels" aria-hidden="true"></div>
+      <div class="contour" id="contour" hidden></div>
       <div class="vbar" id="vbarFE">
         <div class="seg small" role="radiogroup" aria-label="diagram">
           <label><input type="radio" name="diag" value="M" checked><span data-i18n="v.M"></span></label>

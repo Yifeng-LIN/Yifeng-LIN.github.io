@@ -305,14 +305,25 @@ const RC = (() => {
     // member end forces per case (local)
     const npt = 21;
     const caseRes = {}; // member -> case -> {N[], V[], M[], My_end, Mz_end}
+    // equilibrium bookkeeping: support reactions and applied load resultants per case (global x, y, z)
+    const reac = {}, applied = {};
+    for (const c of allCases) { reac[c] = [0, 0, 0]; applied[c] = [0, 0, 0]; }
+    for (const c of latCases) for (const iz in latForces[c]) if (levelNodes[iz].length) applied[c][c.endsWith("X") ? 0 : 1] += latForces[c][iz];
     for (const m of Object.values(fr.members)) {
       const e = elem[m.name]; caseRes[m.name] = {};
+      for (const c of caseNames) {
+        const ml = mload[m.name][c]; let wy = 0;
+        for (const [x1, x2, w1, w2] of ml.tr) wy += (w1 + w2) / 2 * (x2 - x1);
+        for (let a = 0; a < 3; a++) applied[c][a] += e.R[1][a] * wy + e.R[0][a] * ml.ax * e.L;
+      }
+      const fixedI = fr.nodes[m.ni.join("_")].fixed;
       for (const c of allCases) {
         const dg = e.map.map(k => k < 0 ? 0 : D[c][k]);
         const dl = new Float64Array(12);
         for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) { let s = 0; for (let q = 0; q < 3; q++) s += e.R[r][q] * dg[b * 3 + q]; dl[b * 3 + r] = s; }
         const f = new Float64Array(12);
         for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
+        if (fixedI) for (let a = 0; a < 3; a++) reac[c][a] += e.R[0][a] * f[0] + e.R[1][a] * f[1] + e.R[2][a] * f[2];
         const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
         const M = [], V = [], N = [], My = [], Vz = [];
         for (let k = 0; k < npt; k++) {
@@ -369,6 +380,11 @@ const RC = (() => {
       const Mc = lin(m.name, cmb.sls.SLS_char, "M");
       res.members[m.name].defl_mm = Math.max(...relDefl(Mc, m.length, elem[m.name].EIz).map(Math.abs)) * 1000;
     }
+    res.equilibrium = allCases.map(c => {
+      const app = applied[c], R = reac[c], mag = Math.max(Math.hypot(...app), 1e-9);
+      const resid = Math.hypot(app[0] + R[0], app[1] + R[1], app[2] + R[2]);
+      return { case: c, applied: app, reaction: R, residual: resid, ratio: resid / mag, ok: resid / mag < 1e-6 };
+    });
     res.D = D; res.nodeList = nodeList; res.caseRes = caseRes; res.cases = allCases; res.elem = elem; res.npt = npt;
     return res;
   }
@@ -518,11 +534,17 @@ const RC = (() => {
       }
       design[m.name] = Object.assign(base, d);
     }
-    // marks
-    const groups = new Map();
+    // marks: same section, same reinforcement AND same end conditions (so detailing is identical within a mark)
+    const groups = new Map(), has = n => !!design[n];
+    const endCond = d => {
+      const m = /^(C|BX|BY)(\d+)_(\d+)_(\d+)$/.exec(d.name); if (!m) return "";
+      const [ix, iy, iz] = [+m[2], +m[3], +m[4]];
+      if (m[1] === "C") return [iz === 1 ? "F" : "L", has(`C${ix}_${iy}_${iz + 1}`) ? "U" : "T"].join("");
+      return m[1] === "BX" ? [has(`BX${ix - 1}_${iy}_${iz}`) ? "c" : "e", has(`BX${ix + 1}_${iy}_${iz}`) ? "c" : "e"].join("") : [has(`BY${ix}_${iy - 1}_${iz}`) ? "c" : "e", has(`BY${ix}_${iy + 1}_${iz}`) ? "c" : "e"].join("");
+    };
     for (const d of Object.values(design)) {
-      const key = d.kind === "column" ? ["C", d.b, d.h, d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid].join("|")
-        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, Math.max(d.bars.top_i.n, d.bars.top_j.n), d.bars.top_i.d, d.stirrups.s_end, d.stirrups.s_mid].join("|");
+      const key = d.kind === "column" ? ["C", d.b, d.h, d.length.toFixed(2), d.bars.d, d.bars.nb, d.bars.nh, d.stirrups.s_end, d.stirrups.s_mid, endCond(d)].join("|")
+        : ["B", d.b, d.h, d.length.toFixed(2), d.bars.bottom.n, d.bars.bottom.d, d.bars.top_i.n, d.bars.top_i.d, d.bars.top_j.n, d.bars.top_j.d, d.stirrups.s_end, d.stirrups.s_mid, endCond(d)].join("|");
       if (!groups.has(key)) groups.set(key, []); groups.get(key).push(d.name);
     }
     const cnt = { C: 0, B: 0 };
@@ -559,9 +581,12 @@ const RC = (() => {
     for (const [n, d] of Object.entries(design)) {
       const o = Object.assign({}, d); delete o.name; members[n] = o;
     }
-    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), members };
+    return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), mat, members };
   }
 
-  return { run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
+  // FNV-1a 32-bit fingerprint of a canonical JSON string (keys sorted) - same input, same hash
+  function canon(v) { if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; return typeof v === "number" ? (Number.isFinite(v) ? +v.toPrecision(10) + "" : "null") : JSON.stringify(v); }
+  function hash(v) { const s = canon(v); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
+  return { hash, canon, run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
 })();
 if (typeof module !== "undefined") module.exports = RC;
