@@ -127,8 +127,18 @@ Every stage has explicit inputs, outputs and pass/fail checks. A stage is change
 | 2 | model (grid, omissions, floating members dropped) | core.js `buildFrame` | connectivity to the ground |
 | 3 | FE analysis (3D frame, cases G/Q/E/W) | core.js `analyze` | equilibrium ΣR + ΣF = 0, residual < 1e-6 |
 | 4 | section design (ULS) | core.js `designAll` | N-M, flexure, shear, deflection |
-| 5 | detailing (bent bars per code) | detailing.js | mandrels, 135° hooks, anchorage, laps, spacing, cover, restraint → checks + bar schedule |
-| 6 | drawings / export | drawing.js, freecad_build.py | DXF R12 (ezdxf audit 0 errors), FreeCAD sweeps along line+arc centre-lines |
+| 5 | detailing (continuous bent bars per code) | detailing.js | mandrels, 135° hooks, anchorage, couplers / laps, spacing, cover, restraint, lever arm after layer moves → checks + bar schedule |
+| 6 | clash check | detailing.js `clashCheck` | every bar (every link copy) against every other bar: axis distance ≥ r1 + r2 − 1 mm |
+| 7 | drawings / export | drawing.js, freecad_build.py | DXF R12 (ezdxf audit 0 errors), FreeCAD sweeps along line+arc centre-lines |
+
+Detailing works on bar lines, not single members:
+- Members of one family that continue through a node within 35° form a line (beam line, column stack, arch rib, ring beam). At most two lines per family meet at a node.
+- Continuous bars run along the whole line. Kinks get circular fillets on the code mandrel (EC2 Tab. 8.1N / GB 50010). Bars longer than 12 m are split by mechanical couplers. A depth step over 150 mm ends the bars there with an anchorage.
+- Placement order: curved column lines (arch ribs), column bars reserved, then beam lines (closest to global X first). Each layer goes where it clears every bar already placed: sideways first, then the layer moves inward 4 mm at a time, then extra layers. A lowered top layer gets extra support bars for the lost lever arm (check `layerShift`).
+- Corner bars sit inside the link bends. Link hook tails, crossties and their hook side are part of the obstacle set.
+- Column stacks are spliced with couplers at mid-height of the storey above (no lap cranks). Top bends and starter feet are staggered by one bar diameter per face.
+- Links and ties are moved along the member so that no bar crossing them touches their outline.
+- Mitred concrete (bisector planes) for members of bent lines, in the viewer and in FreeCAD.
 
 The FE view uses ANSYS-style 9-band contours with MX/MN markers. One-finger drag rotates, two fingers pan and pinch to zoom, a trackpad two-finger scroll pans, and Shift or right-drag pans.
-Rebuild with `python web/build.py` and republish. The FreeCAD macro uses `design.detail` (exact bent bars) when it is present.
+Rebuild with `python web/build.py` and republish. The FreeCAD macro uses `design.detail` (member links and column bars) and `design.lines` (continuous line bars) when present, and `design.miter` for mitred ends.

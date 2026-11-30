@@ -46,7 +46,8 @@ Structures do not have to be orthogonal frames. A free model is a list of nodes,
 - Self-weight and panel loads act in global −Z and are split into axial and transverse parts. A panel load goes to its edge members in proportion to edge length, or to the nodes where an edge has no member.
 - Seismic forces follow the lateral force method on nodal masses: F_i = V·W_i·z_i / ΣW·z.
 - Members in compression (N / (A·fcd) > 0.1), such as arch ribs and inclined struts, are designed for N-M as beam-columns.
-- Detailing uses connectivity: collinear continuation, end supports, column continuation and supports at the base.
+- Detailing uses connectivity: members that continue within 35° form bar lines with continuous bent bars; at most two lines per family cross at a node.
+- Templates avoid points where many bars would meet: radial plans stop at an inner ring (core), domes end at a crown ring, and an arch bridge's end piers do not stand on the springings (the deck ends rest on the abutments).
 
 ## Deterministic rules (applied in code, not left to the model)
 - **Code**: Eurocode (EC2 / EN 1990 / EN 1998) by default. Only a manual choice switches to GB.

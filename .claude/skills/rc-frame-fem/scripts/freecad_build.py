@@ -258,9 +258,30 @@ if FREE:
         ez = ex.cross(ey)
         col = d["kind"] == "column"
         wy, wz = (d["b"] * M, d["h"] * M) if col else (d["h"] * M, d["b"] * M)
-        box = Part.makeBox(L, wy, wz, V(0, -wy / 2, -wz / 2))
-        mat = App.Matrix(ex.x, ey.x, ez.x, pi.x, ex.y, ey.y, ez.y, pi.y, ex.z, ey.z, ez.z, pi.z, 0, 0, 0, 1)
-        box = box.transformGeometry(mat)
+        mit = (D.get("miter") or {}).get(n) or {}
+        if mit.get("i") or mit.get("j"):
+            # member of a bent line (arch rib, ring beam): both ends cut on the bisector planes, so neighbours meet without gaps
+            quads = []
+            for end, P0 in (("i", pi), ("j", pj)):
+                nr = mit.get(end)
+                q = []
+                for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    off = ey * (sy * wy / 2) + ez * (sz * wz / 2)
+                    t = 0.0
+                    if nr:
+                        nv = V(*nr)
+                        t = -off.dot(nv) / (ex.dot(nv) or 1.0)
+                    q.append(P0 + off + ex * t)
+                quads.append(q)
+            a, b = quads
+            faces = [Part.Face(Part.makePolygon(a + [a[0]])), Part.Face(Part.makePolygon(b + [b[0]]))]
+            for k in range(4):
+                faces.append(Part.Face(Part.makePolygon([a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k], a[k]])))
+            box = Part.Solid(Part.Shell(faces))
+        else:
+            box = Part.makeBox(L, wy, wz, V(0, -wy / 2, -wz / 2))
+            mat = App.Matrix(ex.x, ey.x, ez.x, pi.x, ex.y, ey.y, ez.y, pi.y, ex.z, ey.z, ez.z, pi.z, 0, 0, 0, 1)
+            box = box.transformGeometry(mat)
         obj = doc.addObject("Part::Feature", ("Col_" if col else "Beam_") + n)
         obj.Shape = box
         obj.Label = f"{d['mark']}_{n}"
@@ -290,6 +311,16 @@ if FREE:
             o.Shape = Part.makeCompound(solids)
             g_slab.addObject(o)
             colour(o, (0.75, 0.80, 0.85), 60)
+
+# -------------------------------------------------------------------- continuous bar lines (beam lines, column stacks, arch ribs)
+for lid, bars in sorted((D.get("lines") or {}).items(), key=lambda kv: int(kv[0][1:]) if kv[0][1:].isdigit() else 0):
+    if not bars:
+        continue
+    r = doc.addObject("Part::Feature", f"Rebar_Line_{lid}")
+    r.Shape = Part.makeCompound(detailed_shapes(bars))
+    r.Label = f"Rebar_Line_{lid}"
+    g_reb.addObject(r)
+    colour(r, (0.70, 0.15, 0.12))
 
 # -------------------------------------------------------------------- slabs
 omit = set(tuple(p) for p in D.get("omit_panels", []))

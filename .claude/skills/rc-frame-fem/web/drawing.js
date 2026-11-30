@@ -76,8 +76,8 @@ const DWG = (() => {
   function sectionProjector(d) {
     const I = d.i.map(v => v * 1000), [ex, ey, ez] = mframe(d);
     if (d.kind === "column") return X => { const r = sub3(X, I); return [dot3(r, ey), dot3(r, ez)]; };
-    const n = crs3(ey, ex), h = d.h * 1000;
-    return X => { const r = sub3(X, I); return [dot3(r, n), dot3(r, ey) + h / 2]; };
+    const n = crs3(ey, ex), h = d.h * 1000, off = d.free_centred ? 0 : h / 2;
+    return X => { const r = sub3(X, I); return [dot3(r, n), dot3(r, ey) + off]; };
   }
   const norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const proj2 = (segs, f) => segs.map(sg => sg.t === "L" ? { t: "L", a: f(sg.a), b: f(sg.b) } : { t: "A", a: f(sg.a), m: f(sg.m), b: f(sg.b), r: sg.r, ang: sg.ang });
@@ -87,7 +87,11 @@ const DWG = (() => {
     const f = sectionProjector(d);
     for (const bar of det || []) if (bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie") path(B, "STIRRUP", proj2(bar.path, f), dst);
     let bars = [], label;
-    if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}  135°`]; }
+    const cut = typeof DET !== "undefined" && det && det.length ? DET.sectionCut(det, d, d.kind === "column" ? d.length * 500 : where === "support" ? Math.min(d.length * 120 + 300, d.length * 500) : d.length * 500, !!d.free_centred) : [];
+    if (cut.length) {
+      bars = cut; const ds = [...new Set(cut.map(q => q[2]))].sort((p, q) => q - p);
+      label = [ds.map(D => `${cut.filter(q => q[2] === D).length}%%c${D}`).join(" + "), `%%c${dst}@${d.kind === "column" || where === "support" ? st.s_end : st.s_mid}  135°`];
+    } else if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = [`${d.bars.n}%%c${d.bars.d}`, `%%c${dst}@${st.s_end}/${st.s_mid}  135°`]; }
     else {
       const bb = d.bars, sup = where === "support";
       const row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
@@ -108,7 +112,7 @@ const DWG = (() => {
   function beamElevBlock(d, T, det, P) {
     const B = Block("elev" + d.mark), L = d.length * 1000, h = d.h * 1000, bb = d.bars, st = d.stirrups, th = 70;
     const I = d.i.map(v => v * 1000), [e, k] = mframe(d);
-    const f = X => { const r = sub3(X, I); return [dot3(r, e), dot3(r, k) + h]; };
+    const f = X => { const r = sub3(X, I); return [dot3(r, e), dot3(r, k) + (d.free_centred ? h / 2 : h)]; };
     const colAt = key => { const cs = Object.values(P.members).filter(c => c.kind === "column" && (c.ni === key || c.nj === key)); return cs.find(c => c.nj === key) || cs[0] || null; };
     const depth = c => { if (!c) return 0; const [, cu, cv] = mframe(c); return (Math.abs(dot3(e, cu)) * c.b + Math.abs(dot3(e, cv)) * c.h) * 1000; };
     const ci = depth(colAt(d.ni)), cj = depth(colAt(d.nj));
@@ -116,9 +120,19 @@ const DWG = (() => {
     for (const [u, c] of [[0, ci], [L, cj]]) if (c) { line(B, "BEAM", [u - c / 2, -600], [u - c / 2, h + 400]); line(B, "BEAM", [u + c / 2, -600], [u + c / 2, h + 400]); }
     line(B, "CONCRETE", [ci / 2, 0], [L - cj / 2, 0]); line(B, "CONCRETE", [ci / 2, h], [L - cj / 2, h]);
     if (ci) { line(B, "CONCRETE", [-ci / 2, h], [ci / 2, h]); } if (cj) { line(B, "CONCRETE", [L - cj / 2, h], [L + cj / 2, h]); }
+    const lo = -ci / 2 - 400, hi = L + cj / 2 + 400;
     for (const bar of det || []) {
       if (bar.role === "stirrup") { for (const o of bar.copies.offsets) line(B, "STIRRUP", [o, d.cover_mm + st.d / 2], [o, h - d.cover_mm - st.d / 2]); continue; }
-      path(B, "REBAR", proj2(bar.path, f), bar.d);
+      if (bar.copies) continue;
+      const segs = proj2(bar.path, f), keep = [];
+      for (const sg of segs) {
+        if (sg.t === "A") { if ([sg.a, sg.m, sg.b].every(q => q[0] >= lo && q[0] <= hi)) keep.push(sg); continue; }
+        let [a, b] = [sg.a, sg.b]; if ((a[0] < lo && b[0] < lo) || (a[0] > hi && b[0] > hi)) continue;
+        const cl = (p, q, x) => [x, p[1] + (q[1] - p[1]) * (x - p[0]) / ((q[0] - p[0]) || 1e-9)];
+        if (a[0] < lo) a = cl(a, b, lo); if (b[0] < lo) b = cl(b, a, lo); if (a[0] > hi) a = cl(a, b, hi); if (b[0] > hi) b = cl(b, a, hi);
+        keep.push({ t: "L", a, b });
+      }
+      if (keep.length) path(B, "REBAR", keep, bar.d);
     }
     const le = d.extra_top_len;
     if (st.end_len > 0) { dimH(B, ci / 2, ci / 2 + st.end_len, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); dimH(B, L - cj / 2 - st.end_len, L - cj / 2, -160, th * 0.7, `${Math.round(st.end_len)} (@${st.s_end})`); }
@@ -186,14 +200,15 @@ const DWG = (() => {
 
   // ------------------------------------------------------------ assemble
   function build(P, T) {
-    for (const d of Object.values(P.members)) d.cover_mm = P.cover_m * 1000;
+    for (const d of Object.values(P.members)) { d.cover_mm = P.cover_m * 1000; d.free_centred = P.type === "free"; }
     const groups = { plans: [], sections: [], elevations: [], schedule: [] };
     if (P.type === "free") for (const v of ["xy", "xz", "yz"]) groups.plans.push(viewBlock(P, T, v));
     else for (let iz = 1; iz < P.grid.levels.length; iz++) groups.plans.push(planBlock(P, iz, T));
     const marks = new Map(); for (const d of Object.values(P.members)) if (!marks.has(d.mark)) marks.set(d.mark, d);
     const sorted = [...marks.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
     const nameOf = {}; for (const [n, d] of Object.entries(P.members)) if (!nameOf[d.mark]) nameOf[d.mark] = n;
-    const det = d => (P.detail || {})[nameOf[d.mark]];
+    // a member's bars: its own links / column bars plus every continuous line bar running through it
+    const det = d => { const n = nameOf[d.mark]; return ((P.detail || {})[n] || []).concat(((P.memberChains || {})[n] || []).flatMap(id => (P.lines || {})[id] || [])); };
     for (const d of sorted) { if (d.kind === "column") groups.sections.push(sectionBlock(d, "col", T, det(d))); else { groups.sections.push(sectionBlock(d, "support", T, det(d))); groups.sections.push(sectionBlock(d, "mid", T, det(d))); } }
     for (const d of sorted) if (d.kind !== "column") groups.elevations.push(beamElevBlock(d, T, det(d), P));
     groups.schedule.push(scheduleBlock(P, T));

@@ -108,12 +108,13 @@ const TPL = (() => {
         const Dk = ys.map(y => Array.from({ length: n + 1 }, (_, k) => H - z(k * L / n) < 0.8 ? null : F.node(k * L / n, y, H)));
         ys.forEach((y, s) => {
           for (let k = 0; k < n; k++) F.mem(A[s][k], A[s][k + 1], mm2m(p.arch), "beam");
-          for (let k = 0; k <= n; k++) { if (Dk[s][k]) F.mem(A[s][k], Dk[s][k], mm2m(p.col), "column"); else Dk[s][k] = A[s][k]; }
+          // no pier on the springings: the deck ends rest on the abutments (bearings), the arch springs from its own footing
+          for (let k = 0; k <= n; k++) { if (k === 0 || k === n) { Dk[s][k] = F.node(k * L / n, y, H); continue; } if (Dk[s][k]) F.mem(A[s][k], Dk[s][k], mm2m(p.col), "column"); else Dk[s][k] = A[s][k]; }
           for (let k = 0; k < n; k++) F.mem(Dk[s][k], Dk[s][k + 1], mm2m(p.beam_x), "beam");
         });
         for (let k = 0; k <= n; k++) { F.mem(Dk[0][k], Dk[1][k], mm2m(p.beam_y), "beam"); if (k % 3 === 0 && k > 0 && k < n) F.mem(A[0][k], A[1][k], mm2m(p.beam_y), "beam"); }
         for (let k = 0; k < n; k++) F.panels.push({ nodes: [Dk[0][k], Dk[0][k + 1], Dk[1][k + 1], Dk[1][k]], t: p.slab / 1000 });
-        for (const s of [0, 1]) for (const k of [0, n]) F.supports.push([A[s][k], "fixed"]);
+        for (const s of [0, 1]) for (const k of [0, n]) F.supports.push([A[s][k], "fixed"], [Dk[s][k], "pinned"]);
         return F;
       },
       notes: { zh: ["拱肋按抛物线离散为直杆，立柱、纵梁、横梁与拱肋固结；拱脚固接", "交通荷载按均布近似；拱的面内屈曲与施工阶段未计算"], en: ["Parabolic arch ribs discretised into straight members; columns, girders and cross beams rigidly connected; fixed springings", "Traffic as a UDL; in-plane arch buckling and construction stages not checked"], fr: ["Arcs paraboliques discrétisés en barres droites ; montants, poutres et entretoises encastrés ; naissances encastrées", "Trafic en charge répartie ; flambement de l’arc et phasage non vérifiés"] } },
@@ -139,20 +140,22 @@ const TPL = (() => {
       params: { radii: [6, 12, 18], n_radial: 16, heights: [4.5, 4, 4, 4], col: [600, 600], beam_x: [350, 700], beam_y: [350, 700], slab: 200, live: 3, facade: 8, ag: 0.10 },
       build(p) {
         const F = new FreeModel(), lv = [0]; for (const h of p.heights) lv.push(lv[lv.length - 1] + h);
-        const pt = (r, j, z) => r === 0 ? F.node(0, 0, z) : F.node(r * Math.cos(2 * Math.PI * j / p.n_radial), r * Math.sin(2 * Math.PI * j / p.n_radial), z);
-        const rings = [0, ...p.radii];
+        // the radial lines stop at an inner ring (core); radial bars cannot all meet in one point
+        const pt = (r, j, z) => F.node(r * Math.cos(2 * Math.PI * j / p.n_radial), r * Math.sin(2 * Math.PI * j / p.n_radial), z);
+        const r0 = Math.max(2, Math.round(p.radii[0] * 0.4)), rings = [r0, ...p.radii.filter(r => r > r0 + 1)], step = Math.max(1, Math.round(p.n_radial / 8));
         for (let iz = 1; iz < lv.length; iz++) {
-          for (const r of rings) for (let j = 0; j < (r === 0 ? 1 : p.n_radial); j++) F.mem(pt(r, j, lv[iz - 1]), pt(r, j, lv[iz]), mm2m(p.col), "column");
-          for (let ri = 1; ri < rings.length; ri++) for (let j = 0; j < p.n_radial; j++) {
+          rings.forEach((r, ri) => { for (let j = 0; j < p.n_radial; j++) if (ri > 0 || j % step === 0) F.mem(pt(r, j, lv[iz - 1]), pt(r, j, lv[iz]), mm2m(p.col), "column"); });
+          for (let ri = 0; ri < rings.length; ri++) for (let j = 0; j < p.n_radial; j++) {
             F.mem(pt(rings[ri], j, lv[iz]), pt(rings[ri], (j + 1) % p.n_radial, lv[iz]), mm2m(p.beam_y), "beam");
+            if (ri === 0) continue;
             F.mem(pt(rings[ri - 1], j, lv[iz]), pt(rings[ri], j, lv[iz]), mm2m(p.beam_x), "beam");
-            const q = [pt(rings[ri - 1], j, lv[iz]), pt(rings[ri], j, lv[iz]), pt(rings[ri], (j + 1) % p.n_radial, lv[iz]), pt(rings[ri - 1], (j + 1) % p.n_radial, lv[iz])];
-            F.panels.push({ nodes: ri === 1 ? [q[0], q[1], q[2]] : q, t: p.slab / 1000 });
+            F.panels.push({ nodes: [pt(rings[ri - 1], j, lv[iz]), pt(rings[ri], j, lv[iz]), pt(rings[ri], (j + 1) % p.n_radial, lv[iz]), pt(rings[ri - 1], (j + 1) % p.n_radial, lv[iz])], t: p.slab / 1000 });
           }
+          F.panels.push({ nodes: Array.from({ length: p.n_radial }, (_, j) => pt(r0, j, lv[iz])), t: p.slab / 1000 });
         }
         return F;
       },
-      notes: { zh: ["环梁按弦线直梁近似；中心为一根核心柱（实际多为筒体）"], en: ["Ring beams approximated by straight chords; the centre is a single core column (often a core wall in practice)"], fr: ["Poutres annulaires approchées par des cordes droites ; le centre est un poteau unique (souvent un noyau en réalité)"] } },
+      notes: { zh: ["环梁按弦线直梁近似；径向梁止于内环（核心筒位置），内环每隔数格设柱，避免钢筋在圆心交汇"], en: ["Ring beams approximated by straight chords; radial beams stop at an inner ring (core position) carried by a few columns, so bars never converge in one point"], fr: ["Poutres annulaires approchées par des cordes ; les radiales s’arrêtent sur un anneau intérieur (noyau) porté par quelques poteaux, les barres ne convergent jamais en un point"] } },
     ribbed_dome: { group: "energy",
       cues: "dome on a cylindrical wall: containment-like domed building, tanks, silos, planetarium or large round hall; meridian ribs and rings",
       params: { radius: 20, wall_h: 12, rise: 10, n_radial: 16, n_rings: 5, col: [1000, 1000], arch: [800, 1200], beam_y: [600, 1000], slab: 300, live: 1, facade: 0, ag: 0.20 },
@@ -160,17 +163,19 @@ const TPL = (() => {
         const F = new FreeModel(), R = p.radius, n = p.n_radial, m = p.n_rings, f = p.rise, H = p.wall_h;
         const Rs = (R * R + f * f) / (2 * f), z0 = H - (Rs - f);      // sphere radius and centre height for the cap
         const pt = (r, j, z) => r < 1e-6 ? F.node(0, 0, z) : F.node(r * Math.cos(2 * Math.PI * j / n), r * Math.sin(2 * Math.PI * j / n), z);
-        const ringR = k => R * (1 - k / m), ringZ = k => { const r = ringR(k); return z0 + Math.sqrt(Math.max(Rs * Rs - r * r, 0)); };
+        const ringR = k => R * (1 - k / m * 0.88), ringZ = k => { const r = ringR(k); return z0 + Math.sqrt(Math.max(Rs * Rs - r * r, 0)); };
         for (let j = 0; j < n; j++) {
           if (H > 0) { const b = pt(R, j, 0); F.mem(b, pt(R, j, H), mm2m(p.col), "column"); F.supports.push([b, "fixed"]); }
           else F.supports.push([pt(R, j, 0), "fixed"]);
           for (let k = 0; k < m; k++) F.mem(pt(ringR(k), j, ringZ(k)), pt(ringR(k + 1), j, ringZ(k + 1)), mm2m(p.arch), "beam");
-          for (let k = 0; k < m; k++) F.mem(pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), mm2m(p.beam_y), "beam");
-          for (let k = 0; k < m; k++) { const q = [pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), pt(ringR(k + 1), (j + 1) % n, ringZ(k + 1)), pt(ringR(k + 1), j, ringZ(k + 1))]; F.panels.push({ nodes: k === m - 1 ? [q[0], q[1], q[2]] : q, t: p.slab / 1000 }); }
+          for (let k = 0; k <= m; k++) F.mem(pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), mm2m(p.beam_y), "beam");
+          for (let k = 0; k < m; k++) F.panels.push({ nodes: [pt(ringR(k), j, ringZ(k)), pt(ringR(k), (j + 1) % n, ringZ(k)), pt(ringR(k + 1), (j + 1) % n, ringZ(k + 1)), pt(ringR(k + 1), j, ringZ(k + 1))], t: p.slab / 1000 });
         }
+        // crown ring (compression ring) instead of an apex where all meridian bars would meet
+        F.panels.push({ nodes: Array.from({ length: n }, (_, j) => pt(ringR(m), j, ringZ(m))), t: p.slab / 1000 });
         return F;
       },
-      notes: { zh: ["壳体按经向肋 + 环梁框架近似，壳厚作为荷载；薄膜作用与预应力未建模", "核安全壳须按核电规范（RCC-CW / ASME III Div.2 / ACI 359）设计，此处仅作方案比选"], en: ["Shell approximated by meridian ribs and ring beams, shell thickness taken as load; membrane action and prestress not modelled", "Containments must be designed to nuclear codes (RCC-CW / ASME III Div.2 / ACI 359); scheme comparison only"], fr: ["Coque approchée par nervures méridiennes et anneaux, épaisseur prise en charge ; effet membranaire et précontrainte non modélisés", "Les enceintes relèvent des codes nucléaires (RCC-CW / ASME III Div.2 / ACI 359) ; comparaison de variantes uniquement"] } },
+      notes: { zh: ["壳体按经向肋 + 环梁框架近似，壳厚作为荷载；顶部为压环（不设顶点，避免钢筋汇交）；薄膜作用与预应力未建模", "核安全壳须按核电规范（RCC-CW / ASME III Div.2 / ACI 359）设计，此处仅作方案比选"], en: ["Shell approximated by meridian ribs and ring beams, shell thickness taken as load; a crown ring replaces the apex so bars never meet in one point; membrane action and prestress not modelled", "Containments must be designed to nuclear codes (RCC-CW / ASME III Div.2 / ACI 359); scheme comparison only"], fr: ["Coque approchée par nervures méridiennes et anneaux, épaisseur prise en charge ; un anneau de clé remplace le sommet pour que les barres ne convergent pas ; effet membranaire et précontrainte non modélisés", "Les enceintes relèvent des codes nucléaires (RCC-CW / ASME III Div.2 / ACI 359) ; comparaison de variantes uniquement"] } },
   };
   for (const [k, v] of Object.entries(FREE)) T[k] = Object.assign({ free: true }, v);
 

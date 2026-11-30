@@ -512,10 +512,13 @@ const RC = (() => {
   const beamAsMin = (b, h, d, mat) => mat.code === "EC2" ? Math.max(0.26 * mat.fctm / mat.fyk * b * d, 0.0013 * b * d) : Math.max(0.002, 0.45 * mat.fctd / mat.fyd) * b * h;
   // clear spacing rule shared with the detailing checks: EC2 §8.2 max(φ, 25); GB 50010 §9.2.1 bottom max(25, φ), top max(30, 1.5φ)
   const clearRule = (code, phi, top) => code === "EC2" ? Math.max(phi, 25) : (top ? Math.max(30, 1.5 * phi) : Math.max(25, phi));
-  function chooseBars(As, b, cover, dst, code, top, maxLayers = 2) {
-    let best = null;
+  // link mandrel (same rule as the detailing module) and the inset of a corner bar that sits inside the link bend
+  const linkMandrel = (dst, mat) => mat.code === "EC2" ? (dst <= 16 ? 4 * dst : 7 * dst) : (mat.fyk >= 500 ? (dst < 28 ? 6 * dst : 7 * dst) : 4 * dst);
+  function cornerInset(phi, dst, mat) { const Ds = Math.max(linkMandrel(dst, mat), phi), R = Ds / 2 + dst / 2; return (R - dst / 2 - phi / 2) * (1 - Math.SQRT1_2); }
+  function chooseBars(As, b, cover, dst, mat, top, maxLayers = 2) {
+    let best = null; const code = mat.code;
     for (const phi of BARS) {
-      const clear = clearRule(code, phi, top), nfit = Math.floor((b - 2 * cover - 2 * dst + clear) / (phi + clear));
+      const clear = clearRule(code, phi, top), nfit = Math.floor((b - 2 * cover - 2 * dst - 2 * cornerInset(phi, dst, mat) + clear) / (phi + clear));
       if (nfit < 2) continue;
       for (let layers = 1; layers <= maxLayers; layers++) {
         const n = Math.max(2, Math.ceil(As / area(phi)));
@@ -564,7 +567,7 @@ const RC = (() => {
     const Asmin = beamAsMin(b, h, d, mat), Asmax = 0.04 * b * h;
     for (const [key, M] of [["bottom", env.M_sag], ["top_i", env.M_hog_i], ["top_j", env.M_hog_j]]) {
       const [As1, As2] = flexureAs(M, b, d, mat), As = Math.max(As1, Asmin);
-      let sel = chooseBars(As, b, cover, dst, mat.code, key !== "bottom", key === "bottom" && h >= 1000 ? 3 : 2);
+      let sel = chooseBars(As, b, cover, dst, mat, key !== "bottom", key === "bottom" && h >= 1000 ? 3 : 2);
       if (!sel || As > Asmax) { out.ok = false; out.checks.push({ c: "noFit", key, As: Math.round(As) }); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
       if (As2 > 0) out.checks.push({ c: "compSteel", key, As: Math.round(As2) });
       sel.As_req = Math.round(As); out.bars[key] = sel;
@@ -578,13 +581,14 @@ const RC = (() => {
     return out;
   }
 
-  function columnLayout(b, h, cover, dst, phi, nb, nh) {
-    const a = cover + dst + phi / 2, set = new Map();
-    const xs = Array.from({ length: nb }, (_, i) => -b / 2 + a + i * (b - 2 * a) / (nb - 1));
-    const ys = Array.from({ length: nh }, (_, j) => -h / 2 + a + j * (h - 2 * a) / (nh - 1));
-    const put = (x, y) => set.set(`${x.toFixed(1)},${y.toFixed(1)}`, [+x.toFixed(1), +y.toFixed(1)]);
-    xs.forEach(x => { put(x, ys[0]); put(x, ys[nh - 1]); }); ys.forEach(y => { put(xs[0], y); put(xs[nb - 1], y); });
-    return [...set.values()];
+  // perimeter layout; corner bars sit inside the link bends (inset δ), face bars touch the straight legs
+  function columnLayout(b, h, cover, dst, phi, nb, nh, mat) {
+    const a = cover + dst + phi / 2, dl = mat ? cornerInset(phi, dst, mat) : 0, out = [], r1 = v => +v.toFixed(1);
+    const cx = b / 2 - a - dl, cy = h / 2 - a - dl;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) out.push([r1(sx * cx), r1(sy * cy)]);
+    for (let i = 1; i < nb - 1; i++) { const x = -cx + i * 2 * cx / (nb - 1); out.push([r1(x), r1(-(h / 2 - a))], [r1(x), r1(h / 2 - a)]); }
+    for (let j = 1; j < nh - 1; j++) { const y = -cy + j * 2 * cy / (nh - 1); out.push([r1(-(b / 2 - a)), r1(y)], [r1(b / 2 - a), r1(y)]); }
+    return out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   }
   function uniaxialMRd(N, B, Dd, bars, mat) {
     const { lam, eta, fcd, fyd, Es, ecu } = mat;
@@ -618,7 +622,8 @@ const RC = (() => {
       const a = cover + dst + phi / 2;
       for (let nb = 2; nb <= 30; nb++) for (let nh = 2; nh <= 30; nh++) {
         const sb = (b - 2 * a) / (nb - 1), sh = (h - 2 * a) / (nh - 1);
-        if (sb - phi < Math.max(phi, 25) || sh - phi < Math.max(phi, 25) || sb > smaxBar || sh > smaxBar) continue;
+        // clear spacing: the code minimum plus 25 mm so that beam bars can pass between the column bars in the joints
+        if (sb - phi < Math.max(phi, 25) + 25 || sh - phi < Math.max(phi, 25) + 25 || sb > smaxBar || sh > smaxBar) continue;
         const n = 2 * (nb + nh) - 4, As = n * area(phi);
         if (As < AsMin || As > 0.04 * Ac) continue;
         cands.push([As, phi, nb, nh]);
@@ -627,7 +632,7 @@ const RC = (() => {
     // deterministic order: area, then smaller bars, then more evenly split
     cands.sort((p, q) => p[0] - q[0] || p[1] - q[1] || Math.abs(p[2] - p[3]) - Math.abs(q[2] - q[3]) || p[2] - q[2]);
     const evalC = ([As, phi, nb, nh]) => {
-      const bars = columnLayout(b, h, cover, dst, phi, nb, nh); let worst = 0, wc = null;
+      const bars = columnLayout(b, h, cover, dst, phi, nb, nh, mat); let worst = 0, wc = null;
       for (const e of envs) { for (const N of [e.N_max_comp, e.N_min_comp]) { const u = columnUtil(N, e.M_b, e.M_h, b, h, bars, phi, mat); if (u > worst) { worst = u; wc = e.combo; } } if (worst > 1) break; }
       return { ok: worst <= 1, worst, wc, bars };
     };
@@ -641,7 +646,7 @@ const RC = (() => {
       chosen = { phi, nb, nh, bars: r.bars, As }; util = r.worst; gov = r.wc;
     }
     const out = { checks: [], ok: !!chosen };
-    if (!chosen) { out.checks.push({ c: "colFail" }); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
+    if (!chosen) { out.checks.push({ c: "colFail" }); const bars = columnLayout(b, h, cover, dst, 32, 4, 4, mat); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
     const L = m.length * 1000, lamS = 3.46 * L / Math.min(b, h);
     if (lamS > 25) out.checks.push({ c: "slender", lam: Math.round(lamS) });
     let sTie = Math.floor(Math.min(mat.code === "EC2" ? 20 * chosen.phi : 15 * chosen.phi, Math.min(b, h), mat.code === "EC2" ? 400 : 300) / 25) * 25, sEnd = sTie, endLen = 0;
@@ -726,6 +731,6 @@ const RC = (() => {
   // FNV-1a 32-bit fingerprint of a canonical JSON string (keys sorted) - same input, same hash
   function canon(v) { if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; return typeof v === "number" ? (Number.isFinite(v) ? +v.toPrecision(10) + "" : "null") : JSON.stringify(v); }
   function hash(v) { const s = canon(v); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
-  return { hash, canon, run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
+  return { linkMandrel, cornerInset, hash, canon, run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
 })();
 if (typeof module !== "undefined") module.exports = RC;

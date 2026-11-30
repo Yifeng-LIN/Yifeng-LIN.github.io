@@ -149,7 +149,8 @@ function buildPipeline(cfg, opts, out, detail, ms) {
     { id: "model", ok: true, info: t("pp.model", { n: Object.keys(fr.nodes).length, m: ds.length, d: fr.dropped.length }) },
     { id: "fe", ok: eqMax < 1e-6, info: t("pp.fe", { c: res.equilibrium.length, r: eqMax.toExponential(1) }), lines: res.equilibrium.map(e => `${e.case}: ΣF = (${e.applied.map(v => v.toFixed(1)).join(", ")}) kN · ΣR = (${e.reaction.map(v => v.toFixed(1)).join(", ")}) kN · ${t("pp.resid")} ${e.ratio.toExponential(1)}`) },
     { id: "design", ok: uFail === 0, info: t("pp.design", { n: ds.length, f: uFail }) },
-    { id: "detail", ok: detail.summary.nFail === 0, info: t("pp.detail", { b: detail.summary.nBars, c: detail.summary.nChecks, f: detail.summary.nFail }) },
+    { id: "detail", ok: detail.summary.nFail === 0, info: t("pp.detail", { b: detail.summary.nBars, c: detail.summary.nChecks, f: detail.summary.nFail }) + " · " + t("pp.lines", { l: detail.summary.lines, c: detail.summary.couplers }) },
+    { id: "clash", ok: detail.summary.clashes === 0, info: t("pp.clash", { n: detail.summary.clashBars, k: detail.summary.clashes }), lines: detail.clash.list.slice(0, 12).map(c => `${c.ma || "-"} ${t("role." + c.a)} × ${c.mb || "-"} ${t("role." + c.b)} · ${c.overlap} mm @ (${c.at.map(v => (v / 1000).toFixed(2)).join(", ")}) m`) },
     { id: "export", ok: true, info: t("pp.export", { h: outHash }) }
   ] };
 }
@@ -282,6 +283,19 @@ function memberFrame(d) {   // same convention as the FE core: x along, y = glob
 }
 const T3 = v => new THREE.Vector3(v.x, v.z, -v.y);   // user (x,y,z) vector -> three.js
 function memberBox(d) {
+  const mit = state.detail && state.detail.miter && state.detail.miter[d.name];
+  if (state.result.fr.free && mit && (mit.i || mit.j)) {   // members of a bent line: ends cut on the bisector planes (mitre)
+    const [ex, ey, ez] = memberFrame(d).map(v => [v.x, v.y, v.z]), col = d.kind === "column", hy = (col ? d.b : d.h) / 2, hz = (col ? d.h : d.b) / 2;
+    const c0 = [0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], pos = [];
+    for (const [end, P] of [["i", d.i], ["j", d.j]]) for (const [sy, sz] of corners) {
+      const off = [0, 1, 2].map(a => ey[a] * sy * hy + ez[a] * sz * hz), nrm = mit[end];
+      const t = nrm ? -(off[0] * nrm[0] + off[1] * nrm[1] + off[2] * nrm[2]) / (ex[0] * nrm[0] + ex[1] * nrm[1] + ex[2] * nrm[2] || 1) : 0;
+      const X = [0, 1, 2].map(a => P[a] + off[a] + ex[a] * t - c0[a]); const v = toThree(X); pos.push(v.x, v.y, v.z);
+    }
+    const idx = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const o = toThree([0, 0, 0]), cc = toThree(c0); return [g, new THREE.Vector3(cc.x - o.x, cc.y - o.y, cc.z - o.z)];
+  }
   if (state.result.fr.free) {   // oriented box centred on the member axis: x along, y (local) = depth, z (local) = width
     const [ex, ey, ez] = memberFrame(d), col = d.kind === "column";
     const g = new THREE.BoxGeometry(d.length, col ? d.b : d.h, col ? d.h : d.b);
@@ -302,8 +316,8 @@ function buildScene() {
   const fe = state.step === "fe", sel = state.selected;
   for (const d of Object.values(design)) {
     const [g, c] = memberBox(d), isSel = d.name === sel;
-    const mat = fe ? new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : C3("--conc"), transparent: true, opacity: isSel ? 0.35 : 0.13, depthWrite: false })
-      : new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : d.ok ? C3("--conc") : C3("--bad"), roughness: 0.9, transparent: true, opacity: (V.showAll || isSel) ? 0.28 : 0.92 });
+    const mat = fe ? new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : C3("--conc"), transparent: true, opacity: isSel ? 0.35 : 0.13, depthWrite: false, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : d.ok ? C3("--conc") : C3("--bad"), roughness: 0.9, transparent: true, opacity: (V.showAll || isSel) ? 0.28 : 0.92, side: THREE.DoubleSide });
     const m = new THREE.Mesh(g, mat); m.position.copy(c); m.userData.name = d.name; V.group.add(m); V.meshes[d.name] = m;
     if (!fe) { const ed = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: C3("--muted"), transparent: true, opacity: 0.35 })); ed.position.copy(c); V.group.add(ed); }
   }
@@ -444,9 +458,15 @@ function buildDeformed(target) {
   V.deformInfo = { combo: cname, amp };
   renderContour({ title: t("an.D"), sub: `${cname} · ${t("an.unit")} mm · ×${fmt(amp, 0)}`, lo: 0, hi: umax * 1000, dec: 2, foot: t("an.footD", { mx: fmt(umax * 1000, 2) }) });
 }
-function rebarSegments(name, perQuarter, stride = 1) {
-  const segs = [], det = state.detail.members[name]; if (!det) return segs;
-  for (const bar of det.bars) {
+function barsFor(names) {
+  if (names.length > 3) return DET.allBars(state.detail).map(x => x[1]);
+  const seen = new Set(), out = [];
+  for (const n of names) for (const b of DET.barsOf(state.detail, n)) if (!seen.has(b)) { seen.add(b); out.push(b); }
+  return out;
+}
+function rebarSegments(bars, perQuarter, stride = 1) {
+  const segs = [];
+  for (const bar of bars) {
     const pts = DET.polyline(bar.path, perQuarter), r = Math.max(bar.d / 2000, 0.005), ty = bar.role === "stirrup" || bar.role === "tie" || bar.role === "crosstie" ? 1 : 0;
     const offs = bar.copies ? bar.copies.offsets.filter((_, i) => i % stride === 0) : [0], dir = bar.copies ? bar.copies.dir : [0, 0, 0];
     for (const o of offs) for (let k = 0; k < pts.length - 1; k++) {
@@ -459,9 +479,10 @@ function rebarSegments(name, perQuarter, stride = 1) {
 function rebarMesh(names) {
   // rendering budget: estimate segments, thin out repeated links/ties when the whole structure is shown (data stays complete)
   const pq = names.length > 3 ? 2 : 6, segs = [];
-  let est = 0; for (const n of names) for (const b of (state.detail.members[n] || { bars: [] }).bars) est += (b.path.length + (pq * b.path.filter(s => s.t === "A").length)) * (b.copies ? b.copies.offsets.length : 1);
+  const bars = barsFor(names);
+  let est = 0; for (const b of bars) est += (b.path.length + (pq * b.path.filter(s => s.t === "A").length)) * (b.copies ? b.copies.offsets.length : 1);
   const stride = Math.max(1, Math.ceil(est / 250000)); V.rebarStride = stride;
-  for (const n of names) segs.push(...rebarSegments(n, pq, stride));
+  segs.push(...rebarSegments(bars, pq, stride));
   const grp = new THREE.Group();
   for (const ty of [0, 1]) {
     const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
@@ -499,7 +520,11 @@ function sectionSVG(d, where) {
   const W = 230, Hh = 256, b = d.b * 1000, h = d.h * 1000, cover = state.result.res.meta.mat.cover * 1000;
   const s = Math.min((W - 70) / b, (Hh - 110) / h), cx = W / 2 + 8, cy = 28 + (Hh - 110) / 2 + 8, X = x => (cx + x * s).toFixed(1), Y = y => (cy - y * s).toFixed(1);
   const st = d.stirrups, dst = st.d, c = cover + dst / 2; let bars = [], label = "";
-  if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = `${d.bars.n}Ø${d.bars.d}  Ø${dst}@${st.s_end}/${st.s_mid}`; }
+  const cut = state.detail ? DET.sectionCut(DET.barsOf(state.detail, d.name), d, d.kind === "column" ? d.length * 500 : where === "support" ? Math.min(d.length * 120 + 300, d.length * 500) : d.length * 500, state.result.fr.free) : [];
+  if (cut.length) {
+    bars = cut; const ds = [...new Set(cut.map(q => q[2]))].sort((p, q) => q - p);
+    label = ds.map(D => `${cut.filter(q => q[2] === D).length}Ø${D}`).join(" + ") + `  Ø${dst}@${d.kind === "column" || where === "support" ? st.s_end : st.s_mid}`;
+  } else if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = `${d.bars.n}Ø${d.bars.d}  Ø${dst}@${st.s_end}/${st.s_mid}`; }
   else {
     const bb = d.bars, sup = where === "support", row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
     const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
@@ -619,7 +644,8 @@ function paneMember() {
   if (det) {
     out.push(el("h4", t("dt.title"), "subhead"));
     out.push(table([t("dt.item"), t("dt.ref"), t("dt.req"), t("dt.prov"), t("dt.res")], det.checks.map(c => ({ fail: !c.ok, cells: [dkLabel(c), c.ref, c.unit ? `${c.req} ${c.unit}` : "—", c.unit ? `${c.prov} ${c.unit}` : t("dt.cont"), c.ok ? "✓" : "✗"] }))));
-    const rows = state.detail.schedule.filter(r => r.mark === d.mark).map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n)] }));
+    const lines = state.detail.memberChains[d.name] || [];
+    const rows = state.detail.schedule.filter(r => r.mark === d.mark || lines.includes(r.mark)).map(r => ({ cells: [r.bar, t("role." + r.role), "Ø" + r.d, r.shape + " · " + t("shape." + r.shape), String(r.len), String(r.n)] }));
     out.push(el("h4", t("dt.bbsMember", { m: d.mark }), "subhead"), table([t("bbs.bar"), t("bbs.role"), "Ø", t("bbs.shape"), t("bbs.len"), t("bbs.nPer")], rows));
   }
   return out;
@@ -701,6 +727,9 @@ function designPayload() {
   const P = RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design);
   P.mat = state.result.res.meta.mat; P.detail = {};
   for (const [n, m] of Object.entries(state.detail.members)) P.detail[n] = m.bars.map(b => ({ role: b.role, d: b.d, shape: b.shape, path: b.path.map(sg => sg.t === "L" ? { t: "L", a: sg.a.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)) } : { t: "A", a: sg.a.map(v => +v.toFixed(1)), m: sg.m.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)), r: +sg.r.toFixed(1), ang: sg.ang }), copies: b.copies ? { dir: b.copies.dir, offsets: b.copies.offsets.map(v => +v.toFixed(1)) } : null }));
+  const ser = b => ({ role: b.role, d: b.d, shape: b.shape, path: b.path.map(sg => sg.t === "L" ? { t: "L", a: sg.a.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)) } : { t: "A", a: sg.a.map(v => +v.toFixed(1)), m: sg.m.map(v => +v.toFixed(1)), b: sg.b.map(v => +v.toFixed(1)), r: +sg.r.toFixed(1), ang: sg.ang }), copies: b.copies ? { dir: b.copies.dir, offsets: b.copies.offsets.map(v => +v.toFixed(1)) } : null, line: b.line || null });
+  P.lines = {}; for (const [id, bars] of Object.entries(state.detail.chainBars)) P.lines[id] = bars.map(ser);
+  P.memberChains = state.detail.memberChains; P.miter = state.detail.miter; P.clash = { count: state.detail.clash.list.length, checked: state.detail.clash.checked };
   P.schedule = state.detail.schedule; P.fingerprint = state.pipe.outHash;
   return P;
 }
