@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>DamTwin 方法论</title>
+<meta name="description" content="DamTwin 大坝数字孪生的方法与流程：数据接入、HST/HSTT 统计模型、机器学习、二维有限元、参数反演、融合告警与情景模拟。" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+<style>
+:root { color-scheme: dark; --page: #0a0d12; --surface: #12161d; --surface-2: #181d26; --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+  --ink: #eef1f5; --ink-2: #a3acb9; --ink-3: #6f7886; --ml: #338ced; --fem: #e76624; --s3: #00a888; --warn: #fbb315; --crit: #dc3c3d; --good: #0aac23; --fault: #9887ef;
+  --font: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.75 var(--font); }
+a { color: #7fb6f5; }
+header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: rgba(10,13,18,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.top b { font-size: 16px; }
+header.top span { color: var(--ink-2); font-size: 13px; }
+.btn { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding: 7px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--ink); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; }
+nav.toc { position: sticky; top: 70px; align-self: start; padding-top: 34px; font-size: 13px; }
+nav.toc a { display: block; color: var(--ink-2); text-decoration: none; padding: 4px 0 4px 12px; border-left: 2px solid var(--line); }
+nav.toc a:hover { color: var(--ink); border-left-color: var(--ml); }
+main { min-width: 0; }
+.hero { padding: 40px 0 10px; }
+.hero h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 0 0 10px; letter-spacing: -.5px; }
+.hero p { color: var(--ink-2); max-width: 760px; margin: 0; }
+.pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(251,179,21,.45); color: #ffd27a; background: rgba(251,179,21,.08); margin-bottom: 14px; }
+section { padding-top: 34px; scroll-margin-top: 50px; }
+h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.2px; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { color: var(--ml); font-variant-numeric: tabular-nums; font-size: 15px; }
+h3 { font-size: 16px; margin: 22px 0 4px; }
+p, li { color: #d3d9e2; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 14px 0; overflow-x: auto; }
+.eq { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--ml); border-radius: 10px; padding: 10px 16px; margin: 12px 0; overflow-x: auto; }
+.eq.fem { border-left-color: var(--fem); }
+.eq.s3 { border-left-color: var(--s3); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--ink-3); font-weight: 500; font-size: 12.5px; }
+code, pre { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+pre { background: #0c0f14; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow: auto; color: #c9d3e0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.note { color: var(--ink-3); font-size: 13px; }
+.callout { border: 1px solid rgba(251,179,21,.35); background: rgba(251,179,21,.06); border-radius: 10px; padding: 12px 14px; color: #f3dca6; font-size: 14px; }
+svg text { font-family: var(--font); }
+.flow { width: 100%; height: auto; display: block; }
+.k { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+@media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } nav.toc { display: none; } .grid2 { grid-template-columns: 1fr; } header.top span { display: none; } }
+</style>
+</head>
+<body>
+<header class="top"><b>DamTwin · 方法论</b><span>大坝安全监测数字孪生：机器学习 × 有限元</span><a class="btn" href="index.html">← 返回地图平台</a></header>
+<div class="wrap">
+<nav class="toc">
+  <a href="#s1">1 · 系统架构</a><a href="#s2">2 · 数据接入与质量控制</a><a href="#s3">3 · HST / HSTT 统计模型</a><a href="#s4">4 · 机器学习模型</a>
+  <a href="#s5">5 · 有限元模型</a><a href="#s6">6 · 参数反演</a><a href="#s7">7 · 融合与告警逻辑</a><a href="#s8">8 · 情景模拟</a>
+  <a href="#s9">9 · 接入真实数据</a><a href="#s10">10 · 局限与路线图</a><a href="#s11">11 · 大坝资料来源</a>
+</nav>
+<main>
+  <div class="hero">
+    <span class="pill">当前版本使用模拟数据 · 数据接口已预留</span>
+    <h1>用两条独立的路径看同一座坝</h1>
+    <p>DamTwin 把数据驱动模型（HST、HSTT、梯度提升树、神经网络）和物理模型（二维有限元）放进同一个闭环：用实测数据反演有限元参数，两类模型分别预测，再用残差、漂移和模型分歧三类信号判断结构状态。模型之间结论一致，告警才可信；两者出现分歧，本身就说明结构或数据有问题。整个系统是纯前端实现，所有模型都在浏览器里实时训练和求解。</p>
+  </div>
+
+  <section id="s1">
+    <h2><span class="n">1</span>系统架构与数据流</h2>
+    <p>系统按“感知 → 清洗 → 建模 → 融合 → 决策”分层。左侧是监测输入，中间是两条并行的建模链，右侧是融合、告警和情景推演。</p>
+    <div class="card">
+      <svg class="flow" viewBox="0 0 980 430" role="img" aria-label="数字孪生数据流程图">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6f7886"/></marker>
+          <marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#338ced"/></marker>
+          <marker id="aro" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e76624"/></marker>
+        </defs>
+        <g font-size="13" fill="#eef1f5">
+          <!-- inputs -->
+          <rect x="10" y="40" width="170" height="350" rx="12" fill="#12161d" stroke="rgba(255,255,255,.14)"/>
+          <text x="95" y="66" text-anchor="middle" font-weight="600">监测输入</text>
+          <g font-size="12" fill="#a3acb9">
+            <text x="26" y="98">荷载：库水位 H</text><text x="26" y="122">气温 / 坝体温度</text><text x="26" y="146">降雨量</text>
+            <text x="26" y="182">效应：垂线 / GNSS 位移</text><text x="26" y="206">渗压计（扬压力）</text><text x="26" y="230">量水堰渗流量</text><text x="26" y="254">测缝计 / 裂缝计</text><text x="26" y="278">沉降（土石坝）</text>
+            <text x="26" y="318" fill="#ffd27a">当前：模拟数据</text><text x="26" y="342" fill="#ffd27a">接口：JSON / CSV</text>
+          </g>
+          <!-- QC -->
+          <rect x="210" y="160" width="130" height="110" rx="12" fill="#12161d" stroke="rgba(255,255,255,.14)"/>
+          <text x="275" y="190" text-anchor="middle" font-weight="600">数据质量控制</text>
+          <g font-size="11.5" fill="#a3acb9" text-anchor="middle"><text x="275" y="214">按日对齐 / 缺测填补</text><text x="275" y="234">卡死与尖峰识别</text><text x="275" y="254">训练 / 监测期划分</text></g>
+          <path d="M180 215 H206" stroke="#6f7886" stroke-width="1.5" marker-end="url(#ar)"/>
+          <!-- ML chain -->
+          <rect x="380" y="40" width="250" height="150" rx="12" fill="rgba(51,140,237,.08)" stroke="#338ced"/>
+          <text x="505" y="66" text-anchor="middle" font-weight="600" fill="#9dc8f7">数据驱动链</text>
+          <g font-size="12" fill="#d3d9e2" text-anchor="middle"><text x="505" y="94">HST · HSTT（岭回归）</text><text x="505" y="118">GBRT 梯度提升树 · MLP 神经网络</text><text x="505" y="142">去趋势 + 时效分量</text><text x="505" y="166">输出：预测值 δ̂ᴹᴸ 与 σ</text></g>
+          <!-- FEM chain -->
+          <rect x="380" y="240" width="250" height="150" rx="12" fill="rgba(231,102,36,.08)" stroke="#e76624"/>
+          <text x="505" y="266" text-anchor="middle" font-weight="600" fill="#f5b08c">物理模型链</text>
+          <g font-size="12" fill="#d3d9e2" text-anchor="middle"><text x="505" y="294">二维平面应变有限元</text><text x="505" y="318">自重 + 水压 + 温度场</text><text x="505" y="342">Nelder–Mead 参数反演</text><text x="505" y="366">输出：混合模型 δ̂ᶠᴱᴹ</text></g>
+          <path d="M340 200 C360 200 360 115 376 115" fill="none" stroke="#338ced" stroke-width="1.6" marker-end="url(#arb)"/>
+          <path d="M340 230 C360 230 360 315 376 315" fill="none" stroke="#e76624" stroke-width="1.6" marker-end="url(#aro)"/>
+          <path d="M505 190 V236" stroke="#6f7886" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+          <text x="515" y="218" font-size="11" fill="#6f7886">水压分量 ↔ 影响线校核</text>
+          <!-- fusion -->
+          <rect x="670" y="120" width="140" height="190" rx="12" fill="#12161d" stroke="rgba(255,255,255,.14)"/>
+          <text x="740" y="148" text-anchor="middle" font-weight="600">融合与诊断</text>
+          <g font-size="11.5" fill="#a3acb9" text-anchor="middle"><text x="740" y="176">残差 r = δ − δ̂</text><text x="740" y="198">3σ 控制图</text><text x="740" y="220">EWMA 漂移检测</text><text x="740" y="242">模型分歧 δ̂ᴹᴸ − δ̂ᶠᴱᴹ</text><text x="740" y="264">传感器故障识别</text><text x="740" y="286">事件合并 / 分级</text></g>
+          <path d="M630 115 C650 115 650 180 666 180" fill="none" stroke="#338ced" stroke-width="1.6" marker-end="url(#arb)"/>
+          <path d="M630 315 C650 315 650 250 666 250" fill="none" stroke="#e76624" stroke-width="1.6" marker-end="url(#aro)"/>
+          <!-- outputs -->
+          <rect x="840" y="60" width="130" height="110" rx="12" fill="rgba(220,60,61,.08)" stroke="#dc3c3d"/>
+          <text x="905" y="88" text-anchor="middle" font-weight="600" fill="#f2a3a3">告警</text>
+          <g font-size="11.5" fill="#d3d9e2" text-anchor="middle"><text x="905" y="112">正常 / 关注</text><text x="905" y="132">告警 / 传感器</text><text x="905" y="152">地图着色</text></g>
+          <rect x="840" y="260" width="130" height="110" rx="12" fill="rgba(0,168,136,.08)" stroke="#00a888"/>
+          <text x="905" y="288" text-anchor="middle" font-weight="600" fill="#8fe0cf">情景模拟</text>
+          <g font-size="11.5" fill="#d3d9e2" text-anchor="middle"><text x="905" y="312">高水位 / 洪水</text><text x="905" y="332">极端温度</text><text x="905" y="352">刚度退化</text></g>
+          <path d="M810 180 C825 180 825 115 836 115" fill="none" stroke="#6f7886" stroke-width="1.5" marker-end="url(#ar)"/>
+          <path d="M810 260 C825 260 825 315 836 315" fill="none" stroke="#6f7886" stroke-width="1.5" marker-end="url(#ar)"/>
+          <path d="M905 370 V410 H275 V274" fill="none" stroke="#6f7886" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+          <text x="590" y="425" font-size="11" fill="#6f7886" text-anchor="middle">闭环：新数据到达 → 模型更新 / 重新反演</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="n">2</span>数据接入与质量控制</h2>
+    <ul>
+      <li><b>时间对齐：</b>所有测点按日对齐（自动化监测可先做日均值），10 年共 3 653 个时刻。荷载变量（H、气温）缺测时用前值填补，效应量缺测保留为空，不参与训练。</li>
+      <li><b>训练期与监测期：</b>默认前 70% 作为训练期（相当于“已验证的历史”），后 30% 作为样本外的在线监测期，所有控制限只用训练期估计。对于刚完成首次蓄水的大坝，训练窗口应放在蓄水完成之后，因为蓄水期的结构行为不能代表正常运行；窗口太短（不足约 3 年）时，模型会自动去掉 ln(1+θ) 项，以免时效项外推失控。</li>
+      <li><b>传感器故障：</b>连续 ≥7 天读数完全相同判为“卡死”；某点相对邻点中位数偏离 > 6σ、邻点之间却一致，判为“孤立尖峰”。故障点不参与漂移统计，避免把仪器问题当成结构问题。</li>
+      <li><b>模拟数据的生成：</b>真实结构响应由<em>隐藏的“真值”参数</em>下的有限元模型计算，再叠加未建模效应（库水位滞后、徐变、降雨、噪声）和少量人为注入的异常（漂移、阶跃、卡死、尖峰）。这样就能检验反演是否找回了真值、告警是否命中了注入的异常。</li>
+    </ul>
+  </section>
+
+  <section id="s3">
+    <h2><span class="n">3</span>HST / HSTT 统计模型</h2>
+    <p>HST（Hydrostatic–Season–Time）是大坝监测里最经典的统计模型（Willm &amp; Beaujoint, 1967，最早在法国 EDF 使用）。它把效应量 δ（位移、扬压力、渗流等）分成可逆的水压分量、季节（温度）分量，以及不可逆的时效分量：</p>
+    <div class="eq">$$\delta(t) = \underbrace{a_0 + \sum_{i=1}^{4} a_i\,h^i}_{\text{水压 } H} \;+\; \underbrace{b_1\sin s + b_2\cos s + b_3\sin 2s + b_4\cos 2s}_{\text{季节 } S} \;+\; \underbrace{c_1\,\theta + c_2\ln(1+\theta)}_{\text{时效 } T} + \varepsilon$$</div>
+    <p>其中 \(h = H/H_{\text{坝高}}\) 为相对水深，\(s = 2\pi\,d/365.25\)（\(d\) 为日序），\(\theta\) 为自起始日起的年数。</p>
+    <h3>HSTT：用实测温度替换“季节”假设</h3>
+    <p>HST 默认每年温度都一样。遇到暖冬、热浪，季节项就解释不了。HSTT（HST + Thermal）直接使用实测温度的滑动平均（类似 HST-Grad、HTT 的思路），并加入水位滞后项和降雨指数：</p>
+    <div class="eq">$$\delta(t) = a_0 + \sum_{i=1}^{4} a_i h^i + a_5\,\bar h_{30} + \sum_{n\in\{7,30,90\}} d_n\,\bar T_n + d_c\,T_c + e\,\tilde R + b_1\sin s + b_2\cos s + c_1\theta + c_2\ln(1+\theta)$$</div>
+    <p>\(\bar T_n\) 是 n 天滑动平均气温，\(T_c\) 是坝体温度计读数，\(\tilde R\) 是降雨指数（雨量的指数加权平均，衰减系数 0.7，对应渗流对降雨的响应）。参数用<b>岭回归</b>估计（先对各列标准化）：</p>
+    <div class="eq">$$\hat{\boldsymbol\beta} = \left(\mathbf X^{\mathsf T}\mathbf X + \lambda\mathbf I\right)^{-1}\mathbf X^{\mathsf T}\mathbf y,\qquad \sigma = \operatorname{std}\big(y_t - \hat y_t\big)_{t\,\in\,\text{训练期}}$$</div>
+    <p>分量可以单独画出来：“机器学习”页里有水压分量随库水位的曲线、温度/季节分量，以及时效分量（反映徐变、固结或劣化）。时效分量持续加速，往往就是早期预警信号。</p>
+  </section>
+
+  <section id="s4">
+    <h2><span class="n">4</span>机器学习模型</h2>
+    <p>树模型和神经网络都擅长学习非线性和交互作用，比如水位与温度的耦合、滞后效应，但它们<b>不会外推时间趋势</b>：树模型的预测会停在训练期末的水平，tanh 网络会饱和。所以先做“去趋势”：</p>
+    <div class="eq">$$\delta(t) = \underbrace{c_1\theta + c_2\ln(1+\theta)}_{\text{HSTT 时效项}} + F(\mathbf x_t),\qquad \mathbf x_t = [h,\bar h_7,\bar h_{30},\sin s,\cos s,\bar T_7,\bar T_{30},\bar T_{90},T_c,\tilde R]$$</div>
+    <div class="grid2">
+      <div class="card"><b>GBRT 梯度提升回归树</b><p class="note" style="margin:6px 0 0">160 棵深度为 3 的回归树，学习率 η = 0.08，每棵树随机抽 80% 样本，最小叶节点 25 个样本。分裂点在 32 个分位数分箱上搜索（直方图法），按分裂增益统计特征重要性。</p>
+        <div class="eq" style="margin-bottom:0">$$F_m = F_{m-1} + \eta\,\text{tree}_m\!\left(\mathbf x;\; y - F_{m-1}\right)$$</div></div>
+      <div class="card"><b>MLP 神经网络</b><p class="note" style="margin:6px 0 0">单隐藏层，20 个 tanh 神经元，输入和输出都做标准化。用 Adam 优化（学习率 0.004，批大小 32，45 个 epoch），加 L2 正则 1e-4，随机种子固定，结果可复现。</p>
+        <div class="eq" style="margin-bottom:0">$$F(\mathbf x) = \mathbf W_2 \tanh(\mathbf W_1\mathbf x + \mathbf b_1) + b_2$$</div></div>
+    </div>
+    <p>四个模型在同一个样本外监测期上比较 R²、RMSE 和残差 σ；平台用 ★ 标出最优模型。经验上，HSTT 在可解释性和外推稳定性上最均衡，所以默认用它做告警基准；GBRT / MLP 用来发现线性模型漏掉的非线性规律。下一步可以加入 LSTM / Transformer 等序列模型（见 §10）。</p>
+  </section>
+
+  <section id="s5">
+    <h2><span class="n">5</span>有限元模型</h2>
+    <p>每座坝按坝型自动生成一个典型二维断面：重力坝 / RCC 取三角形断面；拱坝取拱冠梁断面；支墩坝和连拱坝取支墩断面（厚度系数 0.4）；土石坝取心墙加坝壳的分区断面，面板堆石坝取堆石体断面。断面连同 1–1.2 倍坝高范围的基岩一起，划分成结构化的三角形网格（CST 常应变单元，约 400–550 个节点），按<b>平面应变</b>求解：</p>
+    <div class="eq fem">$$\mathbf K\mathbf u = \mathbf f_{\text{自重}} + \mathbf f_{\text{水压}}(H) + \mathbf f_{\text{温度}},\qquad \mathbf K = \sum_e t_e A_e\,\mathbf B_e^{\mathsf T}\mathbf D_e\mathbf B_e$$</div>
+    <div class="eq fem">$$\mathbf D = \frac{E}{(1+\nu)(1-2\nu)}\begin{bmatrix}1-\nu&\nu&0\\ \nu&1-\nu&0\\0&0&\tfrac{1-2\nu}{2}\end{bmatrix},\qquad \boldsymbol\varepsilon_0 = (1+\nu)\,\alpha\,\Delta T\,[1,1,0]^{\mathsf T}$$</div>
+    <h3>荷载</h3>
+    <ul>
+      <li><b>静水压力：</b>上游坝面和库底承受 \(p = \gamma_w (H - y)\)；跨越水面的单元边按精确积分计算等效节点力。库水位从 0 到坝顶取 16 个水位分别求解，时间序列用线性插值。</li>
+      <li><b>温度：</b>坝体表面年周期温度变化以阻尼波的形式传入坝体（一维热传导的解析解），所以可以拆成两个单位温度场 C、S 线性叠加：</li>
+    </ul>
+    <div class="eq fem">$$\Delta T(d,t) = A\,e^{-d/\delta}\cos\!\left(\omega t - \varphi - d/\delta\right) = a_c(t)\,\underbrace{e^{-d/\delta}\cos\tfrac{d}{\delta}}_{C} + a_s(t)\,\underbrace{e^{-d/\delta}\sin\tfrac{d}{\delta}}_{S},\qquad \delta = \sqrt{2\kappa/\omega}\approx 3.2\ \text{m}$$</div>
+    <p>\(d\) 为到最近暴露面的距离。系数 \(a_c, a_s\) 由气温的年谐波拟合，再加上实测 30 天气温距平得到（日照增温系数取 1.15）。</p>
+    <h3>拱坝的拱向作用（简化试载法）</h3>
+    <p>二维拱冠梁本身会高估位移，因为它忽略了水平拱圈对荷载的分担。平台在拱冠梁的每个高程加一组水平弹簧，刚度取薄壁圆环在均匀径向压力下的刚度：</p>
+    <div class="eq fem">$$k_{\text{arch}}(y) = \frac{E\,t(y)}{R(y)^2}\,\Delta y,\qquad R(y)=0.61\,L_{\text{坝顶}}\big(0.3 + 0.7\,y/H\big)$$</div>
+    <h3>求解器</h3>
+    <p>节点按行编号后刚度矩阵是带状的（半带宽 50–70），用带状 Cholesky 分解 \(\mathbf K = \mathbf U^{\mathsf T}\mathbf U\)：分解一次（约 \(n\,b^2\) 次运算），之后所有荷载工况只做前代和回代。在浏览器中一次完整分析（约 20 个右端向量）耗时 10–30 ms，所以拖动参数滑块就能实时看到结果。边界条件：基岩底部固定，两侧水平约束（罚函数法）。</p>
+    <h3>输出与校核</h3>
+    <p>输出位移场（\(|u|, u_x, u_y\)）和应力场（\(\sigma_1, \sigma_3, \sigma_y\)，von Mises）。坝踵、坝趾是线弹性解的应力奇异点，因此应力校核取离开角点的位置：坝踵竖向应力在距上游面 0.1 倍底宽、0.06 倍坝高处读取；最大拉应力不计表层 1.5 m 的温度应力，表层温度裂缝需要另行评估。允许值是简化取值：重力坝 \(f_t\) = 2.0 MPa（RCC 1.5 MPa），坝踵不允许出现拉应力；拱坝 \(f_t\) = 3.0 MPa，坝踵拉应力 ≤ 2.0 MPa。土石坝的自重必须按分层填筑模拟，一次加载的沉降没有工程意义，因此平台默认只显示蓄水引起的增量。</p>
+  </section>
+
+  <section id="s6">
+    <h2><span class="n">6</span>参数反演：让有限元模型贴合实测</h2>
+    <p>设计参数与实际结构总有差别，例如混凝土老化、开裂，或者基岩的变形模量本来就不确定。平台采用经典的<b>混合模型</b>（hybrid model）：有限元提供可逆的水压和温度响应，统计项只负责解释不可逆的时效分量：</p>
+    <div class="eq fem">$$\hat\delta^{\text{FEM}}(t;\boldsymbol\theta) = c_0 + \delta_{\text{FEM}}\big(H_{\text{eff}}(t),\,a_c(t),\,a_s(t);\ \underbrace{E_d,E_f,\alpha}_{\boldsymbol\theta}\big) + c_1\theta + c_2\ln(1+\theta)$$</div>
+    <div class="eq fem">$$\boldsymbol\theta^\ast = \arg\min_{\boldsymbol\theta}\; J(\boldsymbol\theta) = \sum_{k\in\{\text{PL1},\text{PL2}\}}\left(\frac{\text{RMSE}_k(\boldsymbol\theta)}{\sigma_k^{\text{HSTT}}}\right)^2$$</div>
+    <ul>
+      <li>每次评估目标函数，都要重新组装刚度矩阵并求解有限元，然后用最小二乘求出 \(c_0, c_1, c_2\)（嵌套线性子问题）。</li>
+      <li>在对数参数空间中用 <b>Nelder–Mead 单纯形法</b>寻优（最多 70 次迭代），不需要梯度。计算分段执行，界面不会卡住，可以实时看到收敛曲线。</li>
+      <li>同时使用坝顶（PL1）和坝中部（PL2）两个测点，有助于区分坝体模量和基岩模量；用单个测点时两者高度相关。</li>
+      <li>模拟数据是用已知的“真值”参数生成的，所以“有限元”页的参数表能直接对比反演值和真值。结果显示：坝体模量反演很准，基岩模量和线膨胀系数可辨识性较弱，这与实际工程的经验一致。</li>
+    </ul>
+    <p>“影响线”图把有限元算出的“坝顶位移–库水位”曲线，与 HSTT 从实测数据中识别出的水压分量叠在一起。两条曲线形状一致，说明物理模型和数据模型相互印证。</p>
+  </section>
+
+  <section id="s7">
+    <h2><span class="n">7</span>融合与告警逻辑</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>信号</th><th>定义</th><th>规则</th><th>级别</th></tr></thead>
+        <tbody>
+          <tr><td>残差超限</td><td>\(r_t = y_t - \hat y_t\)</td><td>\(|r_t| > 2.5\sigma\) 连续 ≥5 天 → 关注；\(|r_t|>3\sigma\) 连续 ≥3 天 → 告警</td><td><span class="k" style="background:var(--warn)"></span>关注 / <span class="k" style="background:var(--crit)"></span>告警</td></tr>
+          <tr><td>持续漂移</td><td>EWMA：\(z_t = \lambda r_t + (1-\lambda) z_{t-1},\ \lambda=0.05\)</td><td>\(|z_t| > L_e\) 连续 ≥7 天；\(L_e=\max\!\big(4\sigma\sqrt{\lambda/(2-\lambda)},\,4\,\text{std}(z)_{\text{训练}}\big)\)</td><td><span class="k" style="background:var(--crit)"></span>告警</td></tr>
+          <tr><td>模型分歧</td><td>\(\Delta_t = \hat y^{\text{ML}}_t - \hat y^{\text{FEM}}_t\)（去掉训练期均值）</td><td>\(|\Delta_t| > \max(4\,\text{std}(\Delta)_{\text{训练}},\,0.25\text{ mm})\) 连续 ≥7 天</td><td><span class="k" style="background:var(--warn)"></span>关注</td></tr>
+          <tr><td>传感器故障</td><td>卡死 / 孤立尖峰（§2）</td><td>识别出的点不参与结构告警</td><td><span class="k" style="background:var(--fault)"></span>传感器</td></tr>
+          <tr><td>阈值越限（情景）</td><td>警戒值 = 历史包络 ± 3σ；设计限值 = FEM 在坝顶水位与最不利温度组合下的值 + 15% 历史变幅</td><td>预测越限的日期即为预警提前量</td><td><span class="k" style="background:var(--warn)"></span>/<span class="k" style="background:var(--crit)"></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>EWMA 的控制限按训练期的实际波动来定（经验控制限）。这是因为真实残差存在自相关，按独立同分布假设算出的理论控制限偏窄，会产生大量误报。地图上每座坝的颜色取最近 150 天内最高的事件级别；相隔不到 15 天的同类事件合并为一条。</p>
+    <p>告警的判读方法：</p>
+    <ul>
+      <li><b>数据模型告警，FEM 混合模型也告警，两者不分歧</b> → 结构响应确实偏离了历史规律（例如漂移），应现场复核。</li>
+      <li><b>只出现模型分歧</b> → 输入超出了数据模型的经验范围（外推），或者结构刚度在变化。这时以物理模型为准，并考虑重新反演参数。</li>
+      <li><b>传感器故障</b> → 先检修仪器，不触发结构应急响应。</li>
+    </ul>
+    <p>在“数字孪生 · 告警”页可以给任意测点注入漂移、阶跃、尖峰或卡死，观察整条检测链路的响应（检测率和检测延迟）。</p>
+  </section>
+
+  <section id="s8">
+    <h2><span class="n">8</span>情景模拟</h2>
+    <p>情景模拟从最新读数开始，向后预测 12–36 个月：</p>
+    <ul>
+      <li><b>水位情景：</b>正常调度（近 3 年同日平均）、持续高水位（0.99 倍坝高）、洪水短时满库、快速放空到 0.5 倍坝高，另可叠加整体水位偏移。</li>
+      <li><b>温度情景：</b>在指定月份叠加 30 天的极端气温距平（热浪或寒潮）；坝体温度按谐波模型加衰减后的距平估算。</li>
+      <li><b>结构退化：</b>坝体模量在预测期内线性降低 x%（例如碱骨料反应或开裂）。只有物理模型能表达这种变化；数据模型按历史规律外推，看不到退化。两者的分歧正好说明了数字孪生的价值。</li>
+    </ul>
+    <p>输出：两类模型的预测曲线和置信区间、越限日期、最不利时刻的有限元应力云图、坝体拉应力和坝踵应力校核，以及自动生成的评估结论。</p>
+  </section>
+
+  <section id="s9">
+    <h2><span class="n">9</span>接入真实监测数据</h2>
+    <p>在任一大坝的“概览”页点“导入实测数据…”，支持 JSON 和 CSV。日期在 2016-11-28 到 2026-11-29 范围内的记录会按日对齐，导入后所有模型立即用新数据重算。也可以先导出当前的模拟数据，当作模板使用。</p>
+    <pre>{
+  "dam_id": "kariba",
+  "sensors": [
+    {"id": "H",    "type": "reservoir_level", "unit": "m",    "ref": "坝基高程"},
+    {"id": "Tair", "type": "air_temperature", "unit": "°C"},
+    {"id": "RAIN", "type": "rainfall",        "unit": "mm/d"},
+    {"id": "Tc",   "type": "thermometer",     "unit": "°C"},
+    {"id": "PL1",  "type": "pendulum",        "unit": "mm",   "sign": "+ 向下游"},
+    {"id": "PL2",  "type": "pendulum",        "unit": "mm"},
+    {"id": "PZ1",  "type": "piezometer",      "unit": "m"},
+    {"id": "SEEP", "type": "weir",            "unit": "L/s"},
+    {"id": "CRK",  "type": "crackmeter",      "unit": "mm"},
+    {"id": "SET",  "type": "settlement",      "unit": "mm",   "sign": "+ 向下"}
+  ],
+  "records": [
+    {"t": "2026-11-28", "H": 97.31, "Tair": 25.1, "PL1": 0.62, "PZ1": 33.95, "SEEP": 6.84},
+    {"t": "2026-11-29", "H": 97.42, "Tair": 24.8, "PL1": 0.51, "PZ1": 34.00, "SEEP": 6.90}
+  ]
+}</pre>
+    <pre>date,H,Tair,RAIN,Tc,PL1,PL2,PZ1,SEEP,CRK
+2026-11-28,97.31,25.1,0,22.0,0.62,-0.18,33.95,6.84,0.43
+2026-11-29,97.42,24.8,0,21.9,0.51,-0.20,34.00,6.90,0.43</pre>
+    <p class="note">生产环境的建议：在代码中把 <code>DT.Sim.generate()</code> 换成数据库或 API 读取（例如 OPC-UA / MQTT 网关之后的时序数据库），断面几何改为实际设计图纸，测点坐标映射到网格节点。其余代码不用改。</p>
+  </section>
+
+  <section id="s10">
+    <h2><span class="n">10</span>局限与路线图</h2>
+    <div class="callout">本平台是方法演示：监测数据是模拟的，有限元是简化的二维模型，允许值也是简化取值。它不能代替有资质的大坝安全评估。</div>
+    <ul>
+      <li><b>三维有限元：</b>拱坝必须用三维模型（壳单元或实体单元，考虑地形和横缝），并做瞬态热传导分析，用水温分层边界代替统一的气温边界。</li>
+      <li><b>非线性与时变：</b>包括接缝开合、基岩节理、混凝土徐变（Kelvin 链）、土石坝的非线性 Duncan–Chang 模型和渗流–应力耦合。</li>
+      <li><b>贝叶斯更新：</b>用 MCMC 或集合卡尔曼滤波（EnKF）在线更新参数，并给出参数的后验分布，而不只是一个点估计。</li>
+      <li><b>代理模型：</b>用 POD 或神经网络构建有限元代理模型，让三维反演也能做到秒级。</li>
+      <li><b>序列模型：</b>引入 LSTM / Temporal Fusion Transformer，用 SHAP 做解释，并对多测点做联合异常检测（PCA / 自编码器）。</li>
+      <li><b>业务集成：</b>按测点设置分级阈值，接入工单和短信通知，并与 Tractebel Condor C 等既有监测软件交换数据。</li>
+    </ul>
+  </section>
+
+  <section id="s11">
+    <h2><span class="n">11</span>大坝资料来源</h2>
+    <p>平台中标为 ◆ 的大坝都有公开资料能证明 Tractebel 或其前身 Coyne et Bellier（2009 年更名为 Tractebel Engineering，现属 ENGIE 集团）参与过。参与角色如下：</p>
+    <div class="card"><table id="srcTable"><thead><tr><th>大坝</th><th>国家</th><th>角色</th><th>来源</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">其他大坝（三峡、伊泰普、胡佛等）作为世界级对照工程收录，不代表 Tractebel 参与。工程参数取公开资料的整数值，部分坐标是近似值。</p>
+  </section>
+</main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="js/data.js"></script>
+<script>
+  (function () {
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    document.querySelector('#srcTable tbody').innerHTML = DT.DAMS.filter(d => d.group === 'tractebel').map(d =>
+      `<tr><td><b>${esc(d.name)}</b><br><span class="note">${esc(d.en)}</span></td><td>${esc(d.country)}</td><td>${esc(d.role)}</td><td>${(d.sources || []).map(s => `<a href="${s.u}" target="_blank" rel="noopener">${esc(s.t)}</a>`).join('<br>')}</td></tr>`).join('');
+    const go = () => { if (window.renderMathInElement) renderMathInElement(document.body, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '\\(', right: '\\)', display: false }], throwOnError: false }); };
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
+  })();
+</script>
+</body>
+</html>

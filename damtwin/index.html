@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>DamTwin · 大坝数字孪生</title>
+<meta name="description" content="大坝安全监测数字孪生平台：世界重要大坝地图、传感器可视化、HST/HSTT 与机器学习预测、二维有限元模型与参数反演、异常告警与情景模拟。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26 L12 6 H20 L28 26 Z' fill='%23338ced'/%3E%3Cpath d='M4 26 H28' stroke='%23e76624' stroke-width='3'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5aa6f3"/><stop offset="1" stop-color="#1b64be"/></linearGradient></defs><path d="M3 27 L12 5 H18 L29 27 Z" fill="url(#lg)"/><path d="M12 5 L9 27" stroke="#0a0d12" stroke-width="1.4" opacity=".5"/><path d="M3 27.5 H29" stroke="#e76624" stroke-width="2.4" stroke-linecap="round"/><circle cx="15" cy="12" r="2" fill="#fff"/></svg>
+    <div><b>DamTwin</b><span>大坝安全监测 · 数字孪生平台</span></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <nav class="nav">
+    <span class="badge sim" title="所有监测数据均为模拟生成，可通过数据接口替换为真实数据">● 模拟数据</span>
+    <a class="btn" href="methodology.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h5a2 2 0 0 1 2 2v9a1.5 1.5 0 0 0-1.5-1.5H2zM14 3H9.5"/><path d="M14 3v9.5H9.5"/></svg><span>方法论</span></a>
+  </nav>
+</header>
+
+<div class="app">
+  <aside class="side" id="side">
+    <button class="mobile-toggle" id="mtoggle">▲ 大坝列表</button>
+    <div class="side-head">
+      <input class="search" id="q" placeholder="搜索大坝、国家、河流…" autocomplete="off" />
+      <div class="seg" id="fgroup">
+        <button data-v="all" class="on">全部</button>
+        <button data-v="tractebel">Tractebel · Coyne et Bellier</button>
+        <button data-v="world">其他</button>
+      </div>
+      <div class="seg" id="fstatus">
+        <button data-v="all" class="on">全部状态</button>
+        <button data-v="alarm">告警</button>
+        <button data-v="warn">关注</button>
+        <button data-v="fault">传感器</button>
+        <button data-v="ok">正常</button>
+      </div>
+      <div class="side-meta"><span id="count"></span><span>按坝高排序</span></div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="side-foot">◆ 菱形 = Tractebel / Coyne et Bellier 参与 · ● 圆形 = 其他大坝。告警来自注入的模拟异常，与真实大坝状态无关。</div>
+  </aside>
+
+  <div id="map"></div>
+  <div class="loading" id="loading"><span class="spin"></span><span id="ltext">初始化数字孪生…</span><span class="pb"><i id="lbar"></i></span></div>
+
+  <section class="drawer" id="drawer" aria-hidden="true">
+    <div class="dhead">
+      <div class="dtitle">
+        <div style="min-width:0">
+          <h2 id="dname"></h2>
+          <div class="en" id="den"></div>
+          <div class="chips" id="dchips"></div>
+        </div>
+        <button class="btn x" id="dclose" aria-label="关闭">✕</button>
+      </div>
+      <div class="tabs" id="tabs">
+        <button data-t="ov" class="on">概览</button>
+        <button data-t="sen">传感器</button>
+        <button data-t="ml">机器学习</button>
+        <button data-t="fem">有限元</button>
+        <button data-t="twin">数字孪生 · 告警</button>
+        <button data-t="scen">情景模拟</button>
+      </div>
+    </div>
+    <div class="dbody" id="dbody">
+      <div class="pane on" id="p-ov"></div>
+      <div class="pane" id="p-sen"></div>
+      <div class="pane" id="p-ml"></div>
+      <div class="pane" id="p-fem"></div>
+      <div class="pane" id="p-twin"></div>
+      <div class="pane" id="p-scen"></div>
+    </div>
+  </section>
+</div>
+<input type="file" id="file" accept=".json,.csv,.txt" class="hide" />
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/fem.js"></script>
+<script src="js/models.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+<script src="js/tabs.js"></script>
+</body>
+</html>
