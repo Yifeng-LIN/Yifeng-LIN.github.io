@@ -1,239 +1,352 @@
-// ===== UI =====
+// ===== RC Frame Studio — UI =====
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? "–" : (+v).toFixed(d);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 
+// ---------------------------------------------------------------- i18n
+let LANG = "zh";
+function t(key, p) {
+  let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;
+  if (p) s = s.replace(/\{(\w+)\}/g, (_, k) => p[k] ?? "");
+  return s;
+}
+function applyI18n() {
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : LANG;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
+  document.querySelectorAll("[data-i18n-ph]").forEach(e => e.placeholder = t(e.dataset.i18nPh));
+  document.querySelectorAll("[data-i18n-aria]").forEach(e => e.setAttribute("aria-label", t(e.dataset.i18nAria)));
+  document.querySelectorAll("[data-i18n-title]").forEach(e => e.title = t(e.dataset.i18nTitle));
+  const am = $("amax"), cur = am.value || "0.08";
+  am.replaceChildren(...[["0.04", "6", "0.05g"], ["0.08", "7", "0.10g"], ["0.12", "7", "0.15g"], ["0.16", "8", "0.20g"], ["0.24", "8", "0.30g"], ["0.32", "9", "0.40g"]].map(([v, d, g]) => new Option(t("ld.deg", { d, g, a: v }), v)));
+  am.value = cur;
+  for (const k in statuses) paintStatus(k);
+}
+const statuses = {};
+function setStatus(id, key, p, err) { statuses[id] = { key, p, err }; paintStatus(id); }
+function paintStatus(id) { const s = statuses[id], e = $(id); if (!s || !e) return; e.textContent = s.key ? t(s.key, s.p) : (s.p && s.p.raw) || ""; e.classList.toggle("err", !!s.err); }
+const chk = c => t("chk." + c.c, c);
+
+// ---------------------------------------------------------------- state
 const SAMPLE = {
-  project: "示例：三层框架住宅", code: "EC2", concrete: "C30/37", steel: "B500B",
+  project: { zh: "示例：三层框架住宅", en: "Example: 3-storey frame house", fr: "Exemple : maison à ossature R+2" },
+  code: "EC2", concrete: "C30/37", steel: "B500B",
   spans: { x: [4.5, 4.5, 4.0], y: [5.0, 4.0], h: [3.3, 3.0, 3.0] },
   sections: { column: { b: 0.4, h: 0.4 }, beam_x: { b: 0.3, h: 0.5 }, beam_y: { b: 0.3, h: 0.55 } },
   slab: { thickness: 0.18 }, omit: [], omit_panels: [],
   loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: 2.0, roof_live_kPa: 1.0, facade_line_kN_m: 8 },
   lateral: { type: "seismic", ag_g: 0.15, q: 3.9, alpha_max: 0.08, q_kPa: 0.8, Cf: 1.3 },
-  assumptions: ["示例数据：拍照或选图后点击“识别并建模”替换为你的建筑"]
+  assumptions: null
 };
-let state = { base: JSON.parse(JSON.stringify(SAMPLE)), result: null, cfgUsed: null, selected: null, line: null, isExample: true };
+const state = { base: JSON.parse(JSON.stringify(SAMPLE)), result: null, cfgUsed: null, selected: null, line: null, isExample: true,
+  step: "fe", sub: { fe: "forces", rebar: "member", export: "dwg" }, diag: "M", combo: "ULS_G", comboAuto: true, dscale: 0, dwgGroup: "plans", dwgCache: null };
 
 const CONC = { EC2: ["C20/25", "C25/30", "C30/37", "C35/45", "C40/50", "C45/55", "C50/60"], GB50010: ["C25", "C30", "C35", "C40", "C45", "C50"] };
 const STEEL = { EC2: ["B500A", "B500B", "B500C"], GB50010: ["HRB400", "HRB500"] };
-
 function fillMatSelects(code, conc, steel) {
   const cs = $("conc"), ss = $("steel");
-  cs.replaceChildren(...CONC[code].map(v => new Option(v, v)));
-  ss.replaceChildren(...STEEL[code].map(v => new Option(v, v)));
+  cs.replaceChildren(...CONC[code].map(v => new Option(v, v))); ss.replaceChildren(...STEEL[code].map(v => new Option(v, v)));
   cs.value = CONC[code].includes(conc) ? conc : (code === "EC2" ? "C30/37" : "C30");
   ss.value = STEEL[code].includes(steel) ? steel : (code === "EC2" ? "B500B" : "HRB400");
   document.querySelectorAll("[data-ec]").forEach(e => e.hidden = code !== "EC2");
   document.querySelectorAll("[data-gb]").forEach(e => e.hidden = code === "EC2");
 }
-const list = s => String(s).split(/[,，\s]+/).map(Number).filter(v => isFinite(v) && v > 0);
-const bxh = (s, def) => { const m = String(s).match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)/); if (!m) return def; return { b: +m[1] / 1000, h: +m[2] / 1000 }; };
+const list = s => String(s).split(/[,，;\s]+/).map(Number).filter(v => isFinite(v) && v > 0);
+const bxh = (s, def) => { const m = String(s).match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)/); return m ? { b: +m[1] / 1000, h: +m[2] / 1000 } : def; };
 const sbxh = o => `${Math.round(o.b * 1000)}×${Math.round(o.h * 1000)}`;
+const projName = b => typeof b.project === "object" ? b.project[LANG] : b.project;
 
 function writeForm(b) {
-  $("proj").value = b.project || "";
+  $("proj").value = projName(b) || "";
   $("spx").value = b.spans.x.join(", "); $("spy").value = b.spans.y.join(", "); $("sth").value = b.spans.h.join(", ");
+  $("omit").value = (b.omit || []).join(", ");
   $("colb").value = sbxh(b.sections.column); $("bxs").value = sbxh(b.sections.beam_x); $("bys").value = sbxh(b.sections.beam_y);
   $("slab").value = Math.round((b.slab.thickness || 0.15) * 1000);
-  $("omit").value = (b.omit || []).join(", ");
   $("code").value = b.code; fillMatSelects(b.code, b.concrete, b.steel);
   const L = b.loads; $("fin").value = L.finishes_kPa; $("live").value = L.live_kPa; $("rfin").value = L.roof_finishes_kPa; $("rlive").value = L.roof_live_kPa; $("fac").value = L.facade_line_kN_m;
   const la = b.lateral; document.querySelector(`input[name=lat][value=${la.type || "seismic"}]`).checked = true;
   $("ag").value = la.ag_g ?? 0.1; $("qf").value = la.q ?? 3.9; $("amax").value = String(la.alpha_max ?? 0.08); $("wq").value = la.q_kPa ?? 0.8; $("wcf").value = la.Cf ?? 1.3;
-  syncLatUI();
-  const ul = $("assume"); ul.replaceChildren(...(b.assumptions || []).map(a => { const li = document.createElement("li"); li.textContent = a; return li; }));
+  syncLatUI(); renderAssumptions();
   $("exampleTag").hidden = !state.isExample;
 }
+function renderAssumptions() {
+  const a = state.base.assumptions || [t("in.exampleNote")];
+  $("assume").replaceChildren(...a.map(x => el("li", x)));
+}
 function syncLatUI() {
-  const t = document.querySelector("input[name=lat]:checked").value;
-  $("seisBox").hidden = t !== "seismic"; $("windBox").hidden = t !== "wind"; $("dirBox").hidden = t === "none";
+  const v = document.querySelector("input[name=lat]:checked").value;
+  $("seisBox").hidden = v !== "seismic"; $("windBox").hidden = v !== "wind"; $("dirBox").hidden = v === "none";
 }
 function readForm() {
   const sx = list($("spx").value), sy = list($("spy").value), sh = list($("sth").value);
-  if (!sx.length || !sy.length || !sh.length) throw new Error("跨度和层高至少各填一个正数。");
-  if (sx.length > 12 || sy.length > 12 || sh.length > 20) throw new Error("模型过大：每向最多 12 跨、20 层。");
+  if (!sx.length || !sy.length || !sh.length) throw { key: "err.spans" };
+  if (sx.length > 12 || sy.length > 12 || sh.length > 20) throw { key: "err.big" };
   const cum = a => a.reduce((o, v) => (o.push(+(o[o.length - 1] + v).toFixed(4)), o), [0]);
-  const code = $("code").value, latType = document.querySelector("input[name=lat]:checked").value;
+  const code = $("code").value, lat = document.querySelector("input[name=lat]:checked").value;
   const dirs = []; if ($("dx").checked) dirs.push("x"); if ($("dy").checked) dirs.push("y");
   const cfg = {
     project: $("proj").value.trim() || "RC frame", code, concrete: $("conc").value, steel: $("steel").value,
     grid: { x: cum(sx), y: cum(sy), levels: cum(sh) },
     sections: { column: bxh($("colb").value, { b: .4, h: .4 }), beam_x: bxh($("bxs").value, { b: .3, h: .5 }), beam_y: bxh($("bys").value, { b: .3, h: .5 }) },
-    omit: $("omit").value.split(/[,，\s]+/).map(v => v.trim().toUpperCase()).filter(v => /^(C|BX|BY)\d+_\d+_\d+$/.test(v)),
+    omit: $("omit").value.split(/[,，;\s]+/).map(v => v.trim().toUpperCase()).filter(v => /^(C|BX|BY)\d+_\d+_\d+$/.test(v)),
     slab: { thickness: (+$("slab").value || 150) / 1000, omit_panels: state.base.omit_panels || [] },
     loads: { finishes_kPa: +$("fin").value, live_kPa: +$("live").value, roof_finishes_kPa: +$("rfin").value, roof_live_kPa: +$("rlive").value, facade_line_kN_m: +$("fac").value },
-    lateral: { type: latType, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
+    lateral: { type: lat, directions: dirs, ag_g: +$("ag").value, q: +$("qf").value, S: 1.2, alpha_max: +$("amax").value, q_kPa: +$("wq").value, Cf: +$("wcf").value },
     options: { cracked: true, gravity: $("grav").checked },
     assumptions: state.base.assumptions || []
   };
-  const spans = { x: sx, y: sy, h: sh };
-  return { cfg, opts: { gravity: $("grav").checked, lateral: latType === "none" || !dirs.length ? "none" : latType, dirs, autoSize: $("auto").checked ? 4 : 0 }, spans };
+  return { cfg, opts: { gravity: $("grav").checked, lateral: lat === "none" || !dirs.length ? "none" : lat, dirs, autoSize: $("auto").checked ? 4 : 0 } };
 }
 
+// ---------------------------------------------------------------- run
 let runTimer = null;
 function scheduleRun() { clearTimeout(runTimer); runTimer = setTimeout(runNow, 250); }
 function runNow() {
-  const st = $("runStatus"); st.classList.remove("err");
   try {
     const { cfg, opts } = readForm();
-    if (!opts.gravity && opts.lateral === "none") throw new Error("重力与横向力都关闭了，没有可计算的荷载。");
-    const t0 = performance.now();
-    const work = JSON.parse(JSON.stringify(cfg));
-    const out = RC.run(work, opts);
-    const fails = Object.values(out.design).filter(d => !d.ok).length;
-    const grown = Object.keys(work.member_overrides || {}).length;
-    state.result = out; state.cfgUsed = work; state.opts = opts;
+    if (!opts.gravity && opts.lateral === "none") throw { key: "err.noLoad" };
+    const t0 = performance.now(), work = JSON.parse(JSON.stringify(cfg)), out = RC.run(work, opts);
+    const fails = Object.values(out.design).filter(d => !d.ok).length, grown = Object.keys(work.member_overrides || {}).length;
+    state.result = out; state.cfgUsed = work; state.opts = opts; state.dwgCache = null;
     if (!state.selected || !out.design[state.selected]) state.selected = pickDefault(out.design);
-    st.textContent = `已计算 ${Object.keys(out.design).length} 个构件，用时 ${Math.round(performance.now() - t0)} ms` + (out.fr.dropped.length ? `；${out.fr.dropped.length} 个悬空构件未落地已忽略` : "") + (grown ? `；自动加大了 ${grown} 个构件截面` : "") + (fails ? `；仍有 ${fails} 个不满足` : "");
+    if (!comboList().includes(state.combo) || state.comboAuto) { const l = comboList(); state.combo = l.includes("ULS_G") ? "ULS_G" : l[1] || "ENV"; state.comboAuto = true; }
+    setStatus("runStatus", "run.ok", { n: Object.keys(out.design).length, ms: Math.round(performance.now() - t0), drop: out.fr.dropped.length ? t("run.drop", { n: out.fr.dropped.length }) : "", grow: grown ? t("run.grow", { n: grown }) : "", fail: fails ? t("run.fail", { n: fails }) : "" });
     renderAll();
-  } catch (e) { st.textContent = e.message || String(e); st.classList.add("err"); }
+    return true;
+  } catch (e) { setStatus("runStatus", e.key || null, e.key ? e.p : { raw: (e && e.message) || String(e) }, true); return false; }
 }
 function pickDefault(design) {
-  const cols = Object.values(design).filter(d => d.kind === "column" && d.level === 1);
-  cols.sort((a, b) => (b.utilisation || 0) - (a.utilisation || 0));
+  const cols = Object.values(design).filter(d => d.kind === "column" && d.level === 1).sort((a, b) => (b.utilisation || 0) - (a.utilisation || 0));
   return cols[0] ? cols[0].name : Object.keys(design)[0];
+}
+function comboList() { const m = state.result.res.meta; return ["ENV", ...Object.keys(m.combos), ...Object.keys(m.sls)]; }
+function comboFactors(name) { const m = state.result.res.meta; return m.combos[name] || m.sls[name] || null; }
+function combine(member, fac, key) {
+  const cr = state.result.res.caseRes[member], n = cr.G[key].length, out = new Array(n).fill(0);
+  for (const c in fac) { const a = cr[c][key]; for (let i = 0; i < n; i++) out[i] += fac[c] * a[i]; }
+  return out;
+}
+// {hi, lo}: envelope over ULS combinations, or one combination (hi === lo)
+function diagram(member, key) {
+  if (state.combo !== "ENV") { const a = combine(member, comboFactors(state.combo), key); return { hi: a, lo: a, single: true }; }
+  const m = state.result.res.meta; let hi = null, lo = null;
+  for (const fac of Object.values(m.combos)) { const a = combine(member, fac, key); if (!hi) { hi = a.slice(); lo = a.slice(); } else a.forEach((v, i) => { hi[i] = Math.max(hi[i], v); lo[i] = Math.min(lo[i], v); }); }
+  return { hi, lo, single: false };
 }
 
 // ---------------------------------------------------------------- KPIs
 function renderKPIs() {
-  const { res, design } = state.result, meta = res.meta;
-  const ds = Object.values(design), fails = ds.filter(d => !d.ok).length;
-  let maxDrift = 0; for (const rows of Object.values(res.drift)) for (const r of rows) maxDrift = Math.max(maxDrift, r.ratio);
-  const conc = ds.reduce((s, d) => s + d.b * d.h * (d.kind === "column" ? d.length : d.length), 0);
-  const steel = ds.reduce((s, d) => s + (d.kind === "column" ? d.bars.As * d.length : (d.bars.bottom.As + d.bars.top_cont.As) * d.length) / 1e6 * 7850, 0);
+  const { res, design } = state.result, m = res.meta, ds = Object.values(design), fails = ds.filter(d => !d.ok).length;
+  let drift = 0; for (const rows of Object.values(res.drift)) for (const r of rows) drift = Math.max(drift, r.ratio);
+  let Mmax = 0; for (const d of ds) if (d.kind !== "column") Mmax = Math.max(Mmax, d.M_sag, d.M_hog_i, d.M_hog_j);
+  const steel = ds.reduce((s, d) => s + (d.kind === "column" ? d.bars.As : d.bars.bottom.As + d.bars.top_cont.As) * d.length / 1e6 * 7850, 0);
   const items = [
-    [meta.latInfo && meta.latInfo.V ? fmt(meta.latInfo.V, 0) + " kN" : meta.lateral === "wind" ? "风" : "—", meta.lateral === "seismic" ? `底部剪力 Cs=${fmt(meta.latInfo.Cs, 3)}` : meta.lateral === "wind" ? "风荷载工况" : "未计横向力"],
-    [maxDrift ? "1/" + Math.round(1 / maxDrift) : "—", "最大层间位移角 (SLS)"],
-    [ds.length, `构件（${ds.filter(d => d.kind === "column").length} 柱 / ${ds.filter(d => d.kind !== "column").length} 梁）`],
-    [fails, fails ? "不满足" : "全部满足", fails ? "bad" : "good"],
-    [fmt(steel / 1000, 1) + " t", `纵筋（不含箍筋）· 梁柱混凝土 ${fmt(conc, 0)} m³`]
+    [m.lateral === "seismic" ? fmt(m.latInfo.V, 0) + " kN" : m.lateral === "wind" ? t("k.wind") : "—", m.lateral === "seismic" ? t("k.base", { cs: fmt(m.latInfo.Cs, 3) }) : m.lateral === "wind" ? t("k.windSub") : t("k.noLat")],
+    [drift ? "1/" + Math.round(1 / drift) : "—", t("k.drift")],
+    [fmt(Mmax, 0) + " kNm", t("k.mmax")],
+    [String(fails), fails ? t("k.fail") : t("k.ok"), fails ? "bad" : "good"],
+    [fmt(steel / 1000, 1) + " t", t("k.steel", { n: ds.length })]
   ];
-  $("kpis").replaceChildren(...items.map(([v, l, c]) => { const d = document.createElement("div"); d.className = "kpi" + (c ? " " + c : ""); const b = document.createElement("b"); b.textContent = v; const s = document.createElement("span"); s.textContent = l; d.append(b, s); return d; }));
+  $("kpis").replaceChildren(...items.map(([v, l, c]) => { const d = el("div", null, "kpi" + (c ? " " + c : "")); d.append(el("b", v), el("span", l)); return d; }));
 }
 
-// ---------------------------------------------------------------- 3D viewer
-const V = { renderer: null, scene: null, camera: null, group: null, rebarAll: null, rebarSel: null, slabs: null, meshes: {}, target: new THREE.Vector3(), r: 30, th: -0.9, ph: 1.05, showAll: false, showSlab: true, dirty: true };
+// ---------------------------------------------------------------- 3D
+const V = { renderer: null, scene: null, camera: null, group: null, slabs: null, meshes: {}, labels: [], target: new THREE.Vector3(), r: 30, th: -0.9, ph: 1.05, showAll: false, showSlab: true, showDims: true, dirty: true };
 const toThree = p => new THREE.Vector3(p[0], p[2], -p[1]);
 function initViewer() {
   const cv = $("cv");
   V.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   V.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  V.scene = new THREE.Scene();
-  V.camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2000);
+  V.scene = new THREE.Scene(); V.camera = new THREE.PerspectiveCamera(40, 1, 0.05, 3000);
   V.scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.85));
   const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(30, 50, 20); V.scene.add(dl);
   new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.updateProjectionMatrix(); V.dirty = true; }).observe(cv);
-  // orbit
-  const pts = new Map(); let lastPinch = 0, moved = 0, downPos = null, panMode = false;
-  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; downPos = [e.clientX, e.clientY]; panMode = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
+  const pts = new Map(); let pinch = 0, moved = 0, pan = false;
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pan = e.shiftKey || e.button === 2; cv.style.cursor = "grabbing"; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
   cv.addEventListener("pointermove", e => {
     if (!pts.has(e.pointerId)) return;
-    const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py;
-    pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 2) {
-      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (lastPinch) { V.r = Math.min(Math.max(V.r * lastPinch / d, 1), 400); } lastPinch = d;
-    } else if (panMode) {
-      const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3();
-      V.camera.matrix.extractBasis(right, up, new THREE.Vector3());
-      V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s);
-    } else { V.th -= dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
+    const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.r = Math.min(Math.max(V.r * pinch / d, 1), 600); pinch = d; }
+    else if (pan) { const s = V.r * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3(); V.camera.matrix.extractBasis(right, up, new THREE.Vector3()); V.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); }
+    else { V.th -= dx * 0.008; V.ph = Math.min(Math.max(V.ph - dy * 0.008, 0.08), Math.PI - 0.08); }
     V.dirty = true;
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) lastPinch = 0; cv.style.cursor = "grab"; if (moved < 6 && downPos && e.type === "pointerup") pick(e); };
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = "grab"; if (moved < 6 && e.type === "pointerup") pick(e); };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-  cv.addEventListener("wheel", e => { e.preventDefault(); V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * 0.0012), 1), 400); V.dirty = true; }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); V.r = Math.min(Math.max(V.r * Math.exp(e.deltaY * 0.0012), 1), 600); V.dirty = true; }, { passive: false });
   cv.addEventListener("dblclick", fitView);
-  const loop = () => { if (V.dirty) { placeCamera(); V.renderer.render(V.scene, V.camera); V.dirty = false; } requestAnimationFrame(loop); };
+  const loop = () => { if (V.dirty) { placeCamera(); V.renderer.render(V.scene, V.camera); placeLabels(); V.dirty = false; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
-  new MutationObserver(() => { if (state.result) buildScene(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state.result && buildScene());
+  const rebuild = () => state.result && buildScene();
+  new MutationObserver(rebuild).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rebuild);
 }
-function placeCamera() {
-  const t = V.target, r = V.r;
-  V.camera.position.set(t.x + r * Math.sin(V.ph) * Math.cos(V.th), t.y + r * Math.cos(V.ph), t.z + r * Math.sin(V.ph) * Math.sin(V.th));
-  V.camera.lookAt(t);
-}
+function placeCamera() { const t0 = V.target, r = V.r; V.camera.position.set(t0.x + r * Math.sin(V.ph) * Math.cos(V.th), t0.y + r * Math.cos(V.ph), t0.z + r * Math.sin(V.ph) * Math.sin(V.th)); V.camera.lookAt(t0); V.camera.updateMatrixWorld(); }
+function modelSize() { const { fr } = state.result; return Math.hypot(fr.xs[fr.xs.length - 1] - fr.xs[0], fr.ys[fr.ys.length - 1] - fr.ys[0], fr.zs[fr.zs.length - 1] - fr.zs[0]); }
 function fitView() {
   const { fr } = state.result, xs = fr.xs, ys = fr.ys, zs = fr.zs;
-  const c = [(xs[0] + xs[xs.length - 1]) / 2, (ys[0] + ys[ys.length - 1]) / 2, (zs[0] + zs[zs.length - 1]) / 2];
-  V.target.copy(toThree(c));
-  V.r = Math.hypot(xs[xs.length - 1] - xs[0], ys[ys.length - 1] - ys[0], zs[zs.length - 1] - zs[0]) * 1.35 + 2;
-  V.th = -0.95; V.ph = 1.1; V.dirty = true;
+  V.target.copy(toThree([(xs[0] + xs[xs.length - 1]) / 2, (ys[0] + ys[ys.length - 1]) / 2, (zs[0] + zs[zs.length - 1]) / 2]));
+  V.r = modelSize() * 1.45 + 3; V.th = -0.95; V.ph = 1.1; V.dirty = true;
 }
-function focusSel() {
-  const d = state.result.design[state.selected]; if (!d) return;
-  V.target.copy(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2]));
-  V.r = Math.max(d.length * 1.6, 3); V.dirty = true;
+function focusSel() { const d = state.result.design[state.selected]; if (!d) return; V.target.copy(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2])); V.r = Math.max(d.length * 1.6, 3); V.dirty = true; }
+const C3 = n => new THREE.Color(css(n) || "#999");
+function addLabel(pos, text, cls) {
+  const c = cls || "", pri = c.includes("sel") ? 0 : c.includes("axis") ? 1 : c.includes("dim") ? 2 : 3;
+  const e = el("div", text, "lab " + c); $("labels").append(e); V.labels.push({ pos, e, pri, n: V.labels.length });
 }
-function colorOf(name) { return new THREE.Color(css(name) || "#999"); }
-function memberBox(d) {
-  const { fr } = state.result;
-  const colAt = (p) => { const n = Object.values(state.result.design).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b, n.h] : [0, 0]; };
-  if (d.kind === "column") {
-    const g = new THREE.BoxGeometry(d.b, d.length, d.h); const c = toThree([d.i[0], d.i[1], (d.i[2] + d.j[2]) / 2]); return [g, c, 0];
+function placeLabels() {
+  const cv = $("cv"), w = cv.clientWidth, h = cv.clientHeight, v = new THREE.Vector3(), taken = [];
+  const order = V.labels.slice().sort((a, b) => a.pri - b.pri || a.n - b.n);
+  for (const L of order) {
+    v.copy(L.pos).project(V.camera);
+    let vis = v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+    if (vis) {
+      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+      if (!L.w) { L.e.style.display = ""; L.w = L.e.offsetWidth || 40; L.h = L.e.offsetHeight || 16; }
+      const r = [x - L.w / 2 - 2, y - L.h / 2 - 1, x + L.w / 2 + 2, y + L.h / 2 + 1];
+      if (L.pri > 0 && taken.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) vis = false;
+      else { taken.push(r); L.e.style.left = x.toFixed(1) + "px"; L.e.style.top = y.toFixed(1) + "px"; }
+    }
+    L.e.style.display = vis ? "" : "none";
   }
+}
+function colAt(p) { const n = Object.values(state.result.design).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b, n.h] : [0, 0]; }
+function memberBox(d) {
+  if (d.kind === "column") return [new THREE.BoxGeometry(d.b, d.length, d.h), toThree([d.i[0], d.i[1], (d.i[2] + d.j[2]) / 2])];
   const ci = colAt(d.i), cj = colAt(d.j), ax = d.kind === "beam_x" ? 0 : 1;
-  const a0 = d.i[ax] + (ax ? ci[1] : ci[0]) / 2, a1 = d.j[ax] - (ax ? cj[1] : cj[0]) / 2, Lc = Math.max(a1 - a0, 0.05);
-  const mid = d.i.slice(); mid[ax] = (a0 + a1) / 2; mid[2] = d.i[2] - d.h / 2;
-  const g = ax === 0 ? new THREE.BoxGeometry(Lc, d.h, d.b) : new THREE.BoxGeometry(d.b, d.h, Lc);
-  return [g, toThree(mid), 0];
+  const a0 = d.i[ax] + ci[ax] / 2, a1 = d.j[ax] - cj[ax] / 2, Lc = Math.max(a1 - a0, 0.05), mid = d.i.slice();
+  mid[ax] = (a0 + a1) / 2; mid[2] = d.i[2] - d.h / 2;
+  return [ax === 0 ? new THREE.BoxGeometry(Lc, d.h, d.b) : new THREE.BoxGeometry(d.b, d.h, Lc), toThree(mid)];
 }
 function buildScene() {
+  if (!state.result) return;
   const { fr, design } = state.result;
   if (V.group) V.scene.remove(V.group);
-  V.group = new THREE.Group(); V.meshes = {};
-  const sel = state.selected, conc = colorOf("--conc"), bad = colorOf("--bad"), selc = colorOf("--sel");
+  V.group = new THREE.Group(); V.meshes = {}; V.labels = []; $("labels").replaceChildren();
+  const fe = state.step === "fe", sel = state.selected;
   for (const d of Object.values(design)) {
-    const [g, c] = memberBox(d);
-    const isSel = d.name === sel;
-    const mat = new THREE.MeshStandardMaterial({ color: isSel ? selc : d.ok ? conc : bad, roughness: 0.9, metalness: 0, transparent: true, opacity: (V.showAll || isSel) ? 0.28 : 0.92 });
+    const [g, c] = memberBox(d), isSel = d.name === sel;
+    const mat = fe ? new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : C3("--conc"), transparent: true, opacity: isSel ? 0.35 : 0.13, depthWrite: false })
+      : new THREE.MeshStandardMaterial({ color: isSel ? C3("--sel") : d.ok ? C3("--conc") : C3("--bad"), roughness: 0.9, transparent: true, opacity: (V.showAll || isSel) ? 0.28 : 0.92 });
     const m = new THREE.Mesh(g, mat); m.position.copy(c); m.userData.name = d.name; V.group.add(m); V.meshes[d.name] = m;
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: colorOf("--muted"), transparent: true, opacity: 0.35 }));
-    edges.position.copy(c); V.group.add(edges);
+    if (!fe) { const ed = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: C3("--muted"), transparent: true, opacity: 0.35 })); ed.position.copy(c); V.group.add(ed); }
   }
-  // slabs
+  if (fe) buildFE(); else V.group.add(rebarMesh(V.showAll ? Object.keys(design) : [sel].filter(Boolean)));
   V.slabs = new THREE.Group();
-  const t = (state.cfgUsed.slab || {}).thickness || 0.15, slabMat = new THREE.MeshStandardMaterial({ color: colorOf("--slab"), transparent: true, opacity: 0.18, depthWrite: false });
+  const tt = (state.cfgUsed.slab || {}).thickness || 0.15, sm = new THREE.MeshStandardMaterial({ color: C3("--slab"), transparent: true, opacity: fe ? 0.08 : 0.18, depthWrite: false });
   for (let iz = 1; iz < fr.zs.length; iz++) for (let iy = 0; iy < fr.ys.length - 1; iy++) for (let ix = 0; ix < fr.xs.length - 1; ix++) {
     if (fr.omitPanels.has(`${ix}_${iy}_${iz}`)) continue;
-    const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(lx, t, ly), slabMat);
-    m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - t / 2])); V.slabs.add(m);
+    const lx = fr.xs[ix + 1] - fr.xs[ix], ly = fr.ys[iy + 1] - fr.ys[iy], m = new THREE.Mesh(new THREE.BoxGeometry(lx, tt, ly), sm);
+    m.position.copy(toThree([fr.xs[ix] + lx / 2, fr.ys[iy] + ly / 2, fr.zs[iz] - tt / 2])); V.slabs.add(m);
   }
   V.slabs.visible = V.showSlab; V.group.add(V.slabs);
-  // ground grid
-  const span = Math.max(fr.xs[fr.xs.length - 1], fr.ys[fr.ys.length - 1]) + 6;
-  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), colorOf("--line"), colorOf("--line"));
-  grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); V.group.add(grid);
-  // rebar
-  const names = V.showAll ? Object.keys(design) : [sel];
-  V.group.add(rebarMesh(names.filter(Boolean)));
-  V.scene.add(V.group); V.dirty = true;
+  const span = Math.max(fr.xs[fr.xs.length - 1], fr.ys[fr.ys.length - 1]) + 8;
+  const grid = new THREE.GridHelper(span * 2, Math.round(span * 2), C3("--line"), C3("--line")); grid.position.copy(toThree([fr.xs[fr.xs.length - 1] / 2, fr.ys[fr.ys.length - 1] / 2, fr.zs[0] - 0.01])); V.group.add(grid);
+  if (V.showDims) buildDims();
+  const d = design[sel];
+  if (d) addLabel(toThree([(d.i[0] + d.j[0]) / 2, (d.i[1] + d.j[1]) / 2, (d.i[2] + d.j[2]) / 2 + (d.kind === "column" ? 0 : 0.25)]), `${d.mark} ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`, "sel");
+  V.scene.add(V.group); renderLegend(); V.dirty = true;
 }
-// rebar segments in world coords (m): [[p1,p2,r,type]]  type 0 = bar, 1 = stirrup
-function rebarSegments(d) {
-  const mat = state.result.res.meta.mat, cover = mat.cover * 1000, segs = [];
-  const S = (a, b, phi, ty) => segs.push([a, b, Math.max(phi / 2000, 0.006), ty]);
-  const spacing = (L, se, sm, el, st = 50) => { const p = []; let x = st; while (x <= L - st + 1e-6) { p.push(x); x += (el > 0 && (x < el || x > L - el)) ? se : sm; } return p; };
-  if (d.kind === "column") {
-    const b = d.b * 1000, h = d.h * 1000, H = d.length * 1000, st = d.stirrups, c = cover + st.d / 2;
-    const P = (x, y, z) => [d.i[0] + x / 1000, d.i[1] + y / 1000, d.i[2] + z / 1000];
-    for (const [x, y] of d.bars.xy) S(P(x, y, 0), P(x, y, H), d.bars.d, 0);
-    for (const z of spacing(H, st.s_end, st.s_mid, st.end_len)) {
-      const cs = [P(-b / 2 + c, -h / 2 + c, z), P(b / 2 - c, -h / 2 + c, z), P(b / 2 - c, h / 2 - c, z), P(-b / 2 + c, h / 2 - c, z)];
-      for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], st.d, 1);
+function lineSeg(pts, color, opacity = 1) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })); }
+function buildDims() {
+  const { fr } = state.result, xs = fr.xs, ys = fr.ys, zs = fr.zs, off = 0.06 * modelSize() + 0.8, seg = [];
+  const P = (x, y, z) => toThree([x, y, z]), tick = off * 0.15, yd = ys[0] - off, xd = xs[0] - off, xr = xs[xs.length - 1] + off;
+  seg.push(P(xs[0], yd, 0), P(xs[xs.length - 1], yd, 0));
+  xs.forEach((x, k) => { seg.push(P(x, yd - tick, 0), P(x, yd + tick, 0), P(x, ys[0], 0), P(x, yd - tick * 2, 0)); addLabel(P(x, yd - off * 0.55, 0), String(k + 1), "axis"); });
+  for (let k = 0; k < xs.length - 1; k++) addLabel(P((xs[k] + xs[k + 1]) / 2, yd, 0), fmt(xs[k + 1] - xs[k], 2), "dim");
+  seg.push(P(xd, ys[0], 0), P(xd, ys[ys.length - 1], 0));
+  ys.forEach((y, k) => { seg.push(P(xd - tick, y, 0), P(xd + tick, y, 0), P(xs[0], y, 0), P(xd - tick * 2, y, 0)); addLabel(P(xd - off * 0.55, y, 0), k < 26 ? String.fromCharCode(65 + k) : "A" + k, "axis"); });
+  for (let k = 0; k < ys.length - 1; k++) addLabel(P(xd, (ys[k] + ys[k + 1]) / 2, 0), fmt(ys[k + 1] - ys[k], 2), "dim");
+  seg.push(P(xr, ys[0], zs[0]), P(xr, ys[0], zs[zs.length - 1]));
+  zs.forEach(z => { seg.push(P(xr - tick, ys[0], z), P(xr + tick, ys[0], z)); addLabel(P(xr + off * 0.7, ys[0], z), (z >= 0 ? "+" : "") + z.toFixed(3), "dim"); });
+  for (let k = 0; k < zs.length - 1; k++) addLabel(P(xr, ys[0], (zs[k] + zs[k + 1]) / 2), fmt(zs[k + 1] - zs[k], 2), "dim");
+  V.group.add(lineSeg(seg, new THREE.Color("#2f7d4f"), 0.9));
+}
+function buildFE() {
+  const { design, res } = state.result, segs = [];
+  for (const d of Object.values(design)) segs.push(toThree(d.i), toThree(d.j));
+  V.group.add(lineSeg(segs, C3("--ink"), 0.9));
+  const sg = new THREE.BoxGeometry(0.35, 0.12, 0.35), sm = new THREE.MeshStandardMaterial({ color: C3("--muted") });
+  for (const n of res.nodeList) if (n.fixed) { const m = new THREE.Mesh(sg, sm); m.position.copy(toThree(n.p)).add(new THREE.Vector3(0, -0.06, 0)); V.group.add(m); }
+  const type = state.diag, size = modelSize(), k = Math.pow(2, state.dscale);
+  if (type === "D") return buildDeformed(size * 0.05 * k);
+  if (type === "N") return buildAxial();
+  const items = [];
+  for (const d of Object.values(design)) {
+    const R = res.elem[d.name].R;
+    const parts = d.kind === "column" ? [[type === "M" ? "M" : "V", R[1]], [type === "M" ? "My" : "Vz", R[2]]] : [[type === "M" ? "M" : "V", type === "M" ? [0, 0, -1] : [0, 0, 1]]];
+    for (const [key, dir] of parts) items.push({ d, dir, dg: diagram(d.name, key) });
+  }
+  let peak = 1e-9; for (const it of items) for (const v of it.dg.hi.concat(it.dg.lo)) peak = Math.max(peak, Math.abs(v));
+  const s = size * 0.09 * k / peak, cPos = C3("--steel"), cNeg = C3("--rebar"), cands = [];
+  for (const { d, dir, dg } of items) {
+    const n = dg.hi.length, base = Array.from({ length: n }, (_, q) => [0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * q / (n - 1)));
+    for (const [arr, col] of dg.single ? [[dg.hi, null]] : [[dg.hi, cPos], [dg.lo, cNeg]]) {
+      if (arr.every(v => Math.abs(v) < peak * 1e-4)) continue;
+      const pos = [], cols = [], outl = [];
+      for (let q = 0; q < n - 1; q++) {
+        const b0 = toThree(base[q]), b1 = toThree(base[q + 1]);
+        const p0 = toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s)), p1 = toThree(base[q + 1].map((v, a) => v + dir[a] * arr[q + 1] * s));
+        for (const p of [b0, b1, p1, b0, p1, p0]) pos.push(p.x, p.y, p.z);
+        const cc = col || ((arr[q] + arr[q + 1]) >= 0 ? cPos : cNeg); for (let r = 0; r < 6; r++) cols.push(cc.r, cc.g, cc.b);
+        outl.push(p0, p1);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+      V.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })));
+      V.group.add(lineSeg(outl, col || cPos, 0.9));
+      let qi = 0; arr.forEach((v, q) => { if (Math.abs(v) > Math.abs(arr[qi])) qi = q; });
+      const isSel = d.name === state.selected;
+      for (const q of new Set(isSel ? [0, n - 1, qi] : [qi])) cands.push({ v: arr[q], p: toThree(base[q].map((v, a) => v + dir[a] * arr[q] * s * 1.12)), sel: isSel });
     }
+  }
+  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, fmt(c.v, 1), (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+}
+function buildAxial() {
+  const { design } = state.result; let peak = 1e-9; const vals = {};
+  for (const d of Object.values(design)) { const dg = diagram(d.name, "N"), hi = Math.max(...dg.hi), lo = Math.min(...dg.lo), v = Math.abs(hi) >= Math.abs(lo) ? hi : lo; vals[d.name] = { v, hi, lo }; peak = Math.max(peak, Math.abs(v)); }
+  const cC = C3("--steel"), cT = C3("--rebar"), base = C3("--soft"), cands = [];
+  for (const d of Object.values(design)) {
+    const { v, hi, lo } = vals[d.name], f = Math.min(Math.abs(v) / peak, 1);
+    V.meshes[d.name].material = new THREE.MeshStandardMaterial({ color: base.clone().lerp(v >= 0 ? cC : cT, 0.25 + 0.75 * f), transparent: true, opacity: 0.85 });
+    cands.push({ v, p: toThree([0, 1, 2].map(a => (d.i[a] + d.j[a]) / 2)), sel: d.name === state.selected, txt: state.combo === "ENV" ? `${fmt(hi, 0)} / ${fmt(lo, 0)}` : fmt(v, 0) });
+  }
+  cands.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  cands.filter((c, q) => c.sel || q < 10).forEach(c => addLabel(c.p, c.txt, (c.v >= 0 ? "pos" : "neg") + (c.sel ? " sel" : "")));
+}
+function buildDeformed(target) {
+  const { design, res, fr } = state.result, m = res.meta;
+  let cname = state.combo; if (cname === "ENV") cname = Object.keys(m.sls)[0] || Object.keys(m.combos)[0];
+  const fac = comboFactors(cname), Dg = {};
+  for (const n of res.nodeList) Dg[n.key] = n.fixed ? [0, 0, 0] : [0, 1, 2].map(k => Object.entries(fac).reduce((s, [c, f]) => s + f * res.D[c][n.dof[k]], 0));
+  const shapes = []; let umax = 1e-12;
+  for (const d of Object.values(design)) {
+    const e = res.elem[d.name], R = e.R, ui = Dg[fr.members[d.name].ni.join("_")], uj = Dg[fr.members[d.name].nj.join("_")];
+    const v = RC.relDefl(combine(d.name, fac, "M"), d.length, e.EIz), w = RC.relDefl(combine(d.name, fac, "My").map(x => -x), d.length, e.EIy), n = v.length, pts = [];
+    for (let q = 0; q < n; q++) { const s = q / (n - 1), u = [0, 1, 2].map(a => ui[a] + (uj[a] - ui[a]) * s + R[1][a] * v[q] + R[2][a] * w[q]); umax = Math.max(umax, Math.hypot(...u)); pts.push({ s, u }); }
+    shapes.push({ d, pts });
+  }
+  const amp = target / umax, segs = [];
+  for (const { d, pts } of shapes) for (let q = 0; q < pts.length - 1; q++) for (const P of [pts[q], pts[q + 1]]) segs.push(toThree([0, 1, 2].map(a => d.i[a] + (d.j[a] - d.i[a]) * P.s + P.u[a] * amp)));
+  V.group.add(lineSeg(segs, C3("--sel"), 1));
+  let best = null; for (const n of res.nodeList) { const u = Dg[n.key], mag = Math.hypot(...u); if (!best || mag > best.mag) best = { n, mag, u }; }
+  if (best) addLabel(toThree(best.n.p.map((v, a) => v + best.u[a] * amp)), `${fmt(best.mag * 1000, 1)} mm`, "neg sel");
+  V.deformInfo = { combo: cname, amp };
+}
+function rebarSegments(d) {
+  const cover = state.result.res.meta.mat.cover * 1000, segs = [];
+  const S = (a, b, phi, ty) => segs.push([a, b, Math.max(phi / 2000, 0.006), ty]);
+  const spacing = (L, se, sm, elen, st = 50) => { const p = []; let x = st; while (x <= L - st + 1e-6) { p.push(x); x += (elen > 0 && (x < elen || x > L - elen)) ? se : sm; } return p; };
+  if (d.kind === "column") {
+    const b = d.b * 1000, h = d.h * 1000, H = d.length * 1000, st = d.stirrups, c = cover + st.d / 2, P = (x, y, z) => [d.i[0] + x / 1000, d.i[1] + y / 1000, d.i[2] + z / 1000];
+    for (const [x, y] of d.bars.xy) S(P(x, y, 0), P(x, y, H), d.bars.d, 0);
+    for (const z of spacing(H, st.s_end, st.s_mid, st.end_len)) { const cs = [P(-b / 2 + c, -h / 2 + c, z), P(b / 2 - c, -h / 2 + c, z), P(b / 2 - c, h / 2 - c, z), P(-b / 2 + c, h / 2 - c, z)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], st.d, 1); }
     return segs;
   }
-  const des = state.result.design;
-  const colAt = p => { const n = Object.values(des).find(c => c.kind === "column" && Math.abs(c.i[0] - p[0]) < 1e-6 && Math.abs(c.i[1] - p[1]) < 1e-6); return n ? [n.b * 1000, n.h * 1000] : [0, 0]; };
-  const b = d.b * 1000, h = d.h * 1000, ax = d.kind === "beam_x" ? 0 : 1;
-  const ci = colAt(d.i), cj = colAt(d.j), ai = ax ? ci[1] : ci[0], aj = ax ? cj[1] : cj[0];
+  const b = d.b * 1000, h = d.h * 1000, ax = d.kind === "beam_x" ? 0 : 1, ai = colAt(d.i)[ax] * 1000, aj = colAt(d.j)[ax] * 1000;
   const Lc = d.length * 1000 - ai / 2 - aj / 2, st = d.stirrups, dst = st.d, bb = d.bars;
-  // local: u along (from face i), p across (+ = left of direction), q up from soffit
-  const P = (u, p, q) => { const o = d.i.slice(); o[ax] += (ai / 2 + u) / 1000; const across = ax === 0 ? 1 : 0; o[across] += (ax === 0 ? p : -p) / 1000; o[2] = d.i[2] - (h - q) / 1000; return o; };
+  const P = (u, p, q) => { const o = d.i.slice(); o[ax] += (ai / 2 + u) / 1000; o[1 - ax] += (ax === 0 ? p : -p) / 1000; o[2] = d.i[2] - (h - q) / 1000; return o; };
   const anchI = Math.max(ai - cover - 10, 0), anchJ = Math.max(aj - cover - 10, 0);
   const row = (n, phi, q, u0, u1) => { const a = cover + dst + phi / 2; const ps = n === 1 ? [0] : Array.from({ length: n }, (_, s) => -b / 2 + a + s * (b - 2 * a) / (n - 1)); for (const p of ps) S(P(u0, p, q), P(u1, p, q), phi, 0); };
   const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
@@ -241,17 +354,13 @@ function rebarSegments(d) {
   const tc = bb.top_cont, qTop = h - cover - dst - tc.d / 2; row(2, tc.d, qTop, -anchI, Lc + anchJ);
   const le = d.extra_top_len;
   for (const [end, u0, u1] of [["top_i", -anchI, le], ["top_j", Lc - le, Lc + anchJ]]) {
-    const t = bb[end], extra = t.n - 2; if (extra <= 0) continue;
-    const a = cover + dst + t.d / 2;
-    const ps = (t.layers || 1) === 1 ? Array.from({ length: t.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (t.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
-    const q = (t.layers || 1) === 1 ? qTop : qTop - t.d - 25;
-    for (const p of ps) S(P(u0, p, q), P(u1, p, q), t.d, 0);
+    const tb = bb[end], extra = tb.n - 2; if (extra <= 0) continue;
+    const a = cover + dst + tb.d / 2, one = (tb.layers || 1) === 1, q = one ? qTop : qTop - tb.d - 25;
+    const ps = one ? Array.from({ length: tb.n - 2 }, (_, s) => -b / 2 + a + (s + 1) * (b - 2 * a) / (tb.n - 1)) : Array.from({ length: extra }, (_, s) => -b / 2 + a + s * (b - 2 * a) / Math.max(extra - 1, 1));
+    for (const p of ps) S(P(u0, p, q), P(u1, p, q), tb.d, 0);
   }
   const c = cover + dst / 2;
-  for (const u of spacing(Lc, st.s_end, st.s_mid, st.end_len)) {
-    const cs = [P(u, -b / 2 + c, c), P(u, b / 2 - c, c), P(u, b / 2 - c, h - c), P(u, -b / 2 + c, h - c)];
-    for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], dst, 1);
-  }
+  for (const u of spacing(Lc, st.s_end, st.s_mid, st.end_len)) { const cs = [P(u, -b / 2 + c, c), P(u, b / 2 - c, c), P(u, b / 2 - c, h - c), P(u, -b / 2 + c, h - c)]; for (let k = 0; k < 4; k++) S(cs[k], cs[(k + 1) % 4], dst, 1); }
   return segs;
 }
 function rebarMesh(names) {
@@ -259,354 +368,386 @@ function rebarMesh(names) {
   const grp = new THREE.Group();
   for (const ty of [0, 1]) {
     const ss = segs.filter(s => s[3] === ty); if (!ss.length) continue;
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1);
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: colorOf(ty ? "--steel" : "--rebar"), roughness: 0.6 }), ss.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0);
-    ss.forEach(([a, b, r], k) => {
-      const A = toThree(a), B = toThree(b), dir = B.clone().sub(A), L = dir.length() || 1e-6;
-      q.setFromUnitVectors(yAxis, dir.clone().normalize());
-      m.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, L, r)); im.setMatrixAt(k, m);
-    });
+    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1), new THREE.MeshStandardMaterial({ color: C3(ty ? "--steel" : "--rebar"), roughness: 0.6 }), ss.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yA = new THREE.Vector3(0, 1, 0);
+    ss.forEach(([a, b, r], k) => { const A = toThree(a), B = toThree(b), dir = B.clone().sub(A), L = dir.length() || 1e-6; q.setFromUnitVectors(yA, dir.normalize()); m4.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, L, r)); im.setMatrixAt(k, m4); });
     grp.add(im);
   }
   return grp;
 }
 function pick(e) {
-  const cv = $("cv"), rect = cv.getBoundingClientRect();
-  const v = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  const cv = $("cv"), rect = cv.getBoundingClientRect(), v = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   const rc = new THREE.Raycaster(); rc.setFromCamera(v, V.camera);
   const hit = rc.intersectObjects(Object.values(V.meshes))[0];
   if (hit) select(hit.object.userData.name);
 }
-function select(name) { state.selected = name; buildScene(); renderMember(); showTab("member"); }
+function select(name) { state.selected = name; buildScene(); renderPane(); }
+function renderLegend() {
+  const items = [], sw = (c, txt) => { const s = el("span"), i = el("i", null, "sw"); i.style.background = c; s.append(i, document.createTextNode(txt)); return s; };
+  if (state.step === "fe") {
+    if (state.diag === "M") items.push(sw("var(--steel)", t("lg.Mpos")), sw("var(--rebar)", t("lg.Mneg")), el("span", "kNm"));
+    else if (state.diag === "V") items.push(sw("var(--steel)", t("lg.pos")), sw("var(--rebar)", t("lg.neg")), el("span", "kN"));
+    else if (state.diag === "N") items.push(sw("var(--steel)", t("lg.comp")), sw("var(--rebar)", t("lg.tens")), el("span", "kN"));
+    else items.push(sw("var(--sel)", t("lg.defo", { c: V.deformInfo ? V.deformInfo.combo : "" })));
+  } else items.push(sw("var(--conc)", t("lg.ok")), sw("var(--bad)", t("lg.bad")), sw("var(--sel)", t("lg.sel")), sw("var(--rebar)", t("lg.bar")), sw("var(--steel)", t("lg.stir")));
+  $("legend").replaceChildren(...items);
+}
 
-// ---------------------------------------------------------------- section SVG
+// ---------------------------------------------------------------- section SVG (rebar step)
+const escX = x => String(x).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 function sectionSVG(d, where) {
-  const W = 230, Hh = 256, b = d.b * 1000, h = d.h * 1000, mat = state.result.res.meta.mat, cover = mat.cover * 1000;
-  const s = Math.min((W - 70) / b, (Hh - 110) / h), cx = W / 2 + 8, cy = 28 + (Hh - 110) / 2 + 8;
-  const X = x => (cx + x * s).toFixed(1), Y = y => (cy - y * s).toFixed(1);
-  const st = d.stirrups, dst = st.d, c = cover + dst / 2;
-  let bars = [], label = "";
-  if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = `${d.bars.n}Φ${d.bars.d}  箍Φ${dst}@${st.s_end}/${st.s_mid}`; }
+  const W = 230, Hh = 256, b = d.b * 1000, h = d.h * 1000, cover = state.result.res.meta.mat.cover * 1000;
+  const s = Math.min((W - 70) / b, (Hh - 110) / h), cx = W / 2 + 8, cy = 28 + (Hh - 110) / 2 + 8, X = x => (cx + x * s).toFixed(1), Y = y => (cy - y * s).toFixed(1);
+  const st = d.stirrups, dst = st.d, c = cover + dst / 2; let bars = [], label = "";
+  if (d.kind === "column") { bars = d.bars.xy.map(([x, y]) => [x, y, d.bars.d]); label = `${d.bars.n}Ø${d.bars.d}  Ø${dst}@${st.s_end}/${st.s_mid}`; }
   else {
-    const bb = d.bars, sup = where === "support";
-    const row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
+    const bb = d.bars, sup = where === "support", row = (n, phi, y) => { const a = cover + dst + phi / 2; return (n === 1 ? [0] : Array.from({ length: n }, (_, k) => -b / 2 + a + k * (b - 2 * a) / (n - 1))).map(x => [x, y, phi]); };
     const bot = bb.bottom, per = Math.ceil(bot.n / bot.layers); let left = bot.n;
     for (let L = 0; L < bot.layers; L++) { const k = Math.min(per, left); left -= k; bars.push(...row(k, bot.d, -h / 2 + cover + dst + bot.d / 2 + L * (bot.d + 25))); }
-    const top = sup ? (bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j) : bb.top_cont;
-    const tper = Math.ceil(top.n / (top.layers || 1)); left = top.n;
-    for (let L = 0; L < (top.layers || 1); L++) { const k = Math.min(tper, left); left -= k; bars.push(...row(k, top.d, h / 2 - cover - dst - top.d / 2 - L * (top.d + 25))); }
-    label = `上${top.n}Φ${top.d} 下${bot.n}Φ${bot.d}  箍Φ${dst}@${sup ? st.s_end : st.s_mid}`;
+    const top = sup ? (bb.top_i.n >= bb.top_j.n ? bb.top_i : bb.top_j) : bb.top_cont, tl = top.layers || 1, tp = Math.ceil(top.n / tl); left = top.n;
+    for (let L = 0; L < tl; L++) { const k = Math.min(tp, left); left -= k; bars.push(...row(k, top.d, h / 2 - cover - dst - top.d / 2 - L * (top.d + 25))); }
+    label = `${top.n}Ø${top.d} / ${bot.n}Ø${bot.d}  Ø${dst}@${sup ? st.s_end : st.s_mid}`;
   }
-  const r = Math.max(2 * s * dst, 3);
-  const parts = [
-    `<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${d.mark} 截面">`,
-    `<text x="${W / 2}" y="16" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)" font-family="var(--f-head)">${d.mark} ${d.kind === "column" ? "柱截面" : where === "support" ? "支座截面" : "跨中截面"}</text>`,
+  const title = `${d.mark} · ${d.kind === "column" ? t("dwg.colSec") : where === "support" ? t("dwg.supSec") : t("dwg.midSec")}`;
+  return [`<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="${escX(title)}">`,
+    `<text x="${W / 2}" y="16" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)" font-family="var(--f-head)">${escX(title)}</text>`,
     `<rect x="${X(-b / 2)}" y="${Y(h / 2)}" width="${(b * s).toFixed(1)}" height="${(h * s).toFixed(1)}" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.2"/>`,
-    `<rect x="${X(-b / 2 + c)}" y="${Y(h / 2 - c)}" width="${((b - 2 * c) * s).toFixed(1)}" height="${((h - 2 * c) * s).toFixed(1)}" rx="${r.toFixed(1)}" fill="none" stroke="var(--steel)" stroke-width="${Math.max(dst * s, 1.4).toFixed(1)}"/>`,
+    `<rect x="${X(-b / 2 + c)}" y="${Y(h / 2 - c)}" width="${((b - 2 * c) * s).toFixed(1)}" height="${((h - 2 * c) * s).toFixed(1)}" rx="${Math.max(2 * s * dst, 3).toFixed(1)}" fill="none" stroke="var(--steel)" stroke-width="${Math.max(dst * s, 1.4).toFixed(1)}"/>`,
     ...bars.map(([x, y, phi]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="${Math.max(phi * s / 2, 2.2).toFixed(1)}" fill="var(--rebar)" stroke="var(--ink)" stroke-width="0.5"/>`),
     `<line x1="${X(-b / 2)}" x2="${X(b / 2)}" y1="${+Y(-h / 2) + 12}" y2="${+Y(-h / 2) + 12}" stroke="var(--muted)" stroke-width="0.8"/>`,
     `<text x="${cx}" y="${+Y(-h / 2) + 25}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)">${Math.round(b)}</text>`,
     `<line x1="${+X(-b / 2) - 12}" x2="${+X(-b / 2) - 12}" y1="${Y(h / 2)}" y2="${Y(-h / 2)}" stroke="var(--muted)" stroke-width="0.8"/>`,
     `<text x="${+X(-b / 2) - 16}" y="${cy}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-mono)" transform="rotate(-90 ${+X(-b / 2) - 16} ${cy})">${Math.round(h)}</text>`,
-    `<text x="${W / 2}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${label}</text>`,
-    `</svg>`];
-  return parts.join("");
+    `<text x="${W / 2}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${escX(label)}</text>`, `</svg>`].join("");
 }
 
 // ---------------------------------------------------------------- panes
-function kvList(rows) {
-  const dl = document.createElement("dl"); dl.className = "kv";
-  for (const [k, v] of rows) { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); }
-  return dl;
+const SUBS = { fe: ["forces", "frame", "loads"], rebar: ["member", "table"], export: ["dwg", "files"] };
+function kvList(rows) { const dl = el("dl", null, "kv"); for (const [k, v] of rows) dl.append(el("dt", k), el("dd", v)); return dl; }
+function table(heads, rows, onRow) {
+  const tb = el("table"), th = el("thead"), hr = el("tr"); heads.forEach(h => hr.append(el("th", h))); th.append(hr);
+  const body = el("tbody");
+  for (const r of rows) { const tr = el("tr", null, r.fail ? "fail" : ""); r.cells.forEach((c, k) => tr.append(el("td", c, k > 0 ? "mono" : ""))); if (onRow) tr.addEventListener("click", () => onRow(r)); body.append(tr); }
+  tb.append(th, body); const w = el("div", null, "tablewrap"); w.append(tb); return w;
 }
-function renderMember() {
-  const pane = $("pane-member"), d = state.result.design[state.selected];
-  if (!d) { pane.textContent = "点选三维模型中的构件。"; return; }
-  const head = document.createElement("div"); head.className = "member-head";
-  const h3 = document.createElement("h3"); h3.textContent = `${d.mark} · ${d.name}`;
-  const kind = document.createElement("span"); kind.className = "note"; kind.textContent = `${d.kind === "column" ? "柱" : d.kind === "beam_x" ? "x 向梁" : "y 向梁"} ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} mm · L=${fmt(d.length, 2)} m · 第 ${d.level} 层 · ${d.line}`;
-  const pill = document.createElement("span"); pill.className = "pill " + (d.ok ? "ok" : "bad"); pill.textContent = d.ok ? "满足" : "不满足";
-  head.append(h3, pill, kind);
-  const grid = document.createElement("div"); grid.className = "mgrid";
-  const secs = document.createElement("div"); secs.className = "secs";
+const kindName = d => t(d.kind === "column" ? "kind.col" : d.kind === "beam_x" ? "kind.bx" : "kind.by");
+const comboLabel = () => state.combo === "ENV" ? t("v.env") : state.combo;
+function renderSubtabs() {
+  $("subtabs").replaceChildren(...SUBS[state.step].map(k => { const b = el("button", t("sub." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(state.sub[state.step] === k)); b.addEventListener("click", () => { state.sub[state.step] = k; renderSubtabs(); renderPane(); }); return b; }));
+}
+function renderPane() {
+  if (!state.result) return;
+  const f = { forces: paneForces, frame: paneFrame, loads: paneLoads, member: paneMember, table: paneTable, dwg: paneDwg, files: paneFiles }[state.sub[state.step]];
+  $("pane").replaceChildren(...f());
+}
+function paneForces() {
+  const rows = [];
+  for (const d of Object.values(state.result.design)) {
+    const N = diagram(d.name, "N"), M = diagram(d.name, "M"), Vv = diagram(d.name, "V"), absMax = dg => Math.max(...dg.hi.map(Math.abs), ...dg.lo.map(Math.abs));
+    const cells = [d.name, kindName(d), `${fmt(Math.max(...N.hi), 0)} / ${fmt(Math.min(...N.lo), 0)}`, fmt(absMax(Vv), 1), `${fmt(Math.max(...M.hi), 1)} / ${fmt(Math.min(...M.lo), 1)}`,
+      d.kind === "column" ? fmt(absMax(diagram(d.name, "My")), 1) : "—", d.deflection ? `${fmt(d.deflection.mm, 1)} / ${fmt(d.deflection.limit, 0)}` : "—"];
+    rows.push({ name: d.name, cells });
+  }
+  return [el("p", t("fe.note", { c: comboLabel() }), "note"), table([t("th.member"), t("th.kind"), t("th.N"), t("th.V"), t("th.M"), t("th.My"), t("th.defl")], rows, r => select(r.name))];
+}
+function frameLines() { const L = new Map(); for (const d of Object.values(state.result.design)) if (d.kind !== "column") { const k = `${d.kind}|${d.line}`; if (!L.has(k)) L.set(k, []); L.get(k).push(d.name); } return L; }
+function paneFrame() {
+  const lines = frameLines(), keys = [...lines.keys()]; if (!keys.length) return [el("p", "—", "note")];
+  if (!keys.includes(state.line)) state.line = keys[0];
+  const wrap = el("div", null, "field"); wrap.style.maxWidth = "300px"; wrap.style.marginBottom = "10px";
+  const lab = el("label", t("fe.line")); lab.htmlFor = "lineSel";
+  const sel = el("select"); sel.id = "lineSel";
+  keys.forEach(k => { const [kind, line] = k.split("|"); sel.append(new Option(`${t(kind === "beam_x" ? "fe.fx" : "fe.fy")} ${line}`, k)); });
+  sel.value = state.line; sel.addEventListener("change", () => { state.line = sel.value; renderPane(); });
+  wrap.append(lab, sel);
+  const names = lines.get(state.line) || [], { design, fr } = state.result;
+  const ax = state.line.startsWith("beam_x") ? 0 : 1, coords = ax ? fr.ys : fr.xs, zs = fr.zs;
+  const W = 900, H = 120 + 110 * (zs.length - 1), pad = 50, sx = (W - 2 * pad) / (coords[coords.length - 1] - coords[0] || 1), sz = (H - 70) / (zs[zs.length - 1] - zs[0] || 1);
+  const X = v => pad + (v - coords[0]) * sx, Z = v => H - 35 - (v - zs[0]) * sz, key = state.diag === "V" ? "V" : "M";
+  let peak = 1e-9; const dgs = {}; for (const n of names) { dgs[n] = diagram(n, key); for (const v of dgs[n].hi.concat(dgs[n].lo)) peak = Math.max(peak, Math.abs(v)); }
+  const ms = 0.32 * Math.min(...zs.slice(1).map((z, i) => z - zs[i])) * sz / peak, sgn = key === "M" ? 1 : -1, c0 = design[names[0]].i[1 - ax];
+  const o = [`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escX(t("sub.frame"))}">`];
+  for (const d of Object.values(design)) if (d.kind === "column" && Math.abs(d.i[1 - ax] - c0) < 1e-6) o.push(`<line x1="${X(d.i[ax])}" x2="${X(d.i[ax])}" y1="${Z(d.i[2])}" y2="${Z(d.j[2])}" stroke="var(--muted)" stroke-width="5" stroke-opacity=".45"/>`);
+  for (const n of names) {
+    const d = design[n], dg = dgs[n], np = dg.hi.length, z = d.i[2], xs = Array.from({ length: np }, (_, k) => X(d.i[ax] + (d.j[ax] - d.i[ax]) * k / (np - 1)));
+    const poly = arr => `M${xs[0]},${Z(z)} ` + arr.map((v, k) => `L${xs[k].toFixed(1)},${(Z(z) + sgn * v * ms).toFixed(1)}`).join(" ") + ` L${xs[np - 1]},${Z(z)} Z`;
+    if (dg.single) o.push(`<path d="${poly(dg.hi)}" fill="var(--steel)" fill-opacity=".35" stroke="var(--steel)" stroke-width=".8"/>`);
+    else o.push(`<path d="${poly(dg.hi.map(v => Math.max(v, 0)))}" fill="var(--steel)" fill-opacity=".35"/>`, `<path d="${poly(dg.lo.map(v => Math.min(v, 0)))}" fill="var(--rebar)" fill-opacity=".35"/>`);
+    o.push(`<line x1="${X(d.i[ax])}" x2="${X(d.j[ax])}" y1="${Z(z)}" y2="${Z(z)}" stroke="var(--ink)" stroke-width="2.5"/>`);
+    const xm = (X(d.i[ax]) + X(d.j[ax])) / 2, mx = Math.max(...dg.hi);
+    o.push(`<text x="${xm}" y="${Z(z) - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${escX(d.mark)}</text>`);
+    o.push(`<text x="${xm}" y="${Z(z) + sgn * mx * ms + (sgn > 0 ? 13 : -5)}" text-anchor="middle" font-size="10.5" fill="var(--steel)" font-family="var(--f-mono)">${fmt(mx, 0)}</text>`);
+    o.push(`<text x="${X(d.i[ax]) + 6}" y="${Z(z) + sgn * dg.lo[0] * ms + (sgn > 0 ? -5 : 13)}" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(dg.lo[0], 0)}</text>`);
+    o.push(`<text x="${X(d.j[ax]) - 6}" y="${Z(z) + sgn * dg.lo[np - 1] * ms + (sgn > 0 ? -5 : 13)}" text-anchor="end" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(dg.lo[np - 1], 0)}</text>`);
+  }
+  coords.forEach(v => o.push(`<text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">${fmt(v, 2)}</text>`));
+  o.push("</svg>");
+  const dg = el("div", null, "diag"); dg.innerHTML = o.join("");
+  return [wrap, dg, el("p", t(key === "M" ? "fe.frameNoteM" : "fe.frameNoteV", { c: comboLabel() }), "note")];
+}
+function paneLoads() {
+  const { res } = state.result, m = res.meta, out = [];
+  out.push(kvList([[t("ld.codeK"), t(m.code === "EC2" ? "ld.codeEC" : "ld.codeGB")], [t("geo.conc") + " / " + t("geo.steel"), `${m.mat.concrete} fcd=${fmt(m.mat.fcd, 1)} MPa · ${m.mat.steel} fyd=${fmt(m.mat.fyd, 0)} MPa · c=${m.mat.cover * 1000} mm`],
+    [t("ld.stiff"), t("ld.stiffV")], [t("ld.gravK"), m.gravity ? "✓" : "—"],
+    [t("ld.lat"), m.lateral === "seismic" ? t("ld.seisV", { cs: fmt(m.latInfo.Cs, 3), w: fmt(m.latInfo.W, 0), v: fmt(m.latInfo.V, 0) }) : m.lateral === "wind" ? t("ld.windV", { q: m.latInfo.q_kPa, cf: m.latInfo.Cf }) : "—"]]));
+  const ul = el("ul", null, "assume"); for (const [n, f] of Object.entries(m.combos)) ul.append(el("li", `${n} = ` + Object.entries(f).map(([k, v]) => `${+v.toFixed(2)}·${k}`).join(" + "))); out.push(ul);
+  const rows = Object.keys(m.levelW).map(iz => ({ cells: [iz, fmt(m.levelW[iz], 0), ...Object.values(m.latForces).map(f => fmt(f[iz], 1))] }));
+  const w1 = table([t("th.level"), t("th.W"), ...Object.keys(m.latForces).map(c => t("th.F", { c }))], rows); w1.style.marginTop = "12px"; out.push(w1);
+  const dr = []; for (const [c, rs] of Object.entries(res.drift)) for (const r of rs) dr.push({ cells: [c, String(r.level), fmt(r.ux, 1), fmt(r.uy, 1), r.ratio ? "1/" + Math.round(1 / r.ratio) : "—"] });
+  if (dr.length) { const w = table([t("th.case"), t("th.level"), "ux (mm)", "uy (mm)", t("th.drift")], dr); w.style.marginTop = "12px"; out.push(w); }
+  return out;
+}
+function paneMember() {
+  const d = state.result.design[state.selected]; if (!d) return [el("p", t("rb.pick"), "note")];
+  const head = el("div", null, "member-head");
+  head.append(el("h3", `${d.mark} · ${d.name}`), el("span", d.ok ? t("rb.ok") : t("rb.bad"), "pill " + (d.ok ? "ok" : "bad")), el("span", t("rb.desc", { k: kindName(d), b: Math.round(d.b * 1000), h: Math.round(d.h * 1000), L: fmt(d.length, 2), lv: d.level, line: d.line }), "note"));
+  const grid = el("div", null, "mgrid"), secs = el("div", null, "secs");
   secs.innerHTML = d.kind === "column" ? sectionSVG(d, "col") : sectionSVG(d, "support") + sectionSVG(d, "mid");
   let rows;
-  if (d.kind === "column") {
-    rows = [["最大轴力 N", fmt(d.N_max, 1) + " kN"], ["纵筋", `${d.bars.n}Φ${d.bars.d}  As=${d.bars.As} mm²  ρ=${d.bars.rho_pct}%`], ["箍筋", `Φ${d.stirrups.d} @${d.stirrups.s_end}（加密区 ${d.stirrups.end_len} mm）/ @${d.stirrups.s_mid}`],
-      ["N-M 利用率", d.utilisation != null ? fmt(d.utilisation, 2) : "—"], ["控制组合", d.governing_combo || "—"], ["长细比 λ", fmt(d.slenderness, 0)], ["最大剪力", fmt(d.V, 1) + " kN"]];
-  } else {
-    const bb = d.bars, st = d.stirrups;
-    rows = [["M+ 跨中", fmt(d.M_sag, 1) + " kNm"], ["M− 左/右支座", `${fmt(d.M_hog_i, 1)} / ${fmt(d.M_hog_j, 1)} kNm`], ["V 最大", fmt(d.V, 1) + " kN"],
-      ["底筋", `${bb.bottom.n}Φ${bb.bottom.d}（需 ${bb.bottom.As_req} mm²）`], ["左支座面筋", `${bb.top_i.n}Φ${bb.top_i.d}（需 ${bb.top_i.As_req}）`], ["右支座面筋", `${bb.top_j.n}Φ${bb.top_j.d}（需 ${bb.top_j.As_req}）`],
-      ["通长面筋", `2Φ${bb.top_cont.d}；附加筋伸出支座 ${d.extra_top_len} mm`], ["箍筋", `Φ${st.d} @${st.s_end}/${st.s_mid}（${st.legs} 肢）`], ["受剪", `VRd,c ${fmt(st.VRdc, 0)} · VRd,max ${fmt(st.VRdmax, 0)} kN`]];
-  }
-  const right = document.createElement("div"); right.append(kvList(rows));
-  if (d.checks.length) { const ul = document.createElement("ul"); ul.className = "checks"; for (const c of d.checks) { const li = document.createElement("li"); li.textContent = c; ul.append(li); } right.append(ul); }
-  grid.append(secs, right);
-  pane.replaceChildren(head, grid);
+  if (d.kind === "column") rows = [[t("rb.N"), fmt(d.N_max, 1) + " kN"], [t("rb.long"), `${d.bars.n}Ø${d.bars.d}  As=${d.bars.As} mm²  ρ=${d.bars.rho_pct}%`], [t("rb.ties"), t("rb.tiesV", { d: d.stirrups.d, se: d.stirrups.s_end, el: d.stirrups.end_len, sm: d.stirrups.s_mid })],
+    [t("rb.util"), d.utilisation != null ? fmt(d.utilisation, 2) : "—"], [t("rb.gov"), d.governing_combo || "—"], [t("rb.lam"), fmt(d.slenderness, 0)], [t("rb.Vmax"), fmt(d.V, 1) + " kN"]];
+  else { const bb = d.bars, st = d.stirrups; rows = [[t("rb.Mpos"), fmt(d.M_sag, 1) + " kNm"], [t("rb.Mneg"), `${fmt(d.M_hog_i, 1)} / ${fmt(d.M_hog_j, 1)} kNm`], [t("rb.Vmax"), fmt(d.V, 1) + " kN"],
+    [t("rb.bot"), t("rb.req", { n: bb.bottom.n, d: bb.bottom.d, r: bb.bottom.As_req })], [t("rb.topI"), t("rb.req", { n: bb.top_i.n, d: bb.top_i.d, r: bb.top_i.As_req })], [t("rb.topJ"), t("rb.req", { n: bb.top_j.n, d: bb.top_j.d, r: bb.top_j.As_req })],
+    [t("rb.cont"), t("rb.contV", { d: bb.top_cont.d, l: d.extra_top_len })], [t("rb.stir"), `Ø${st.d} @${st.s_end}/${st.s_mid} (${st.legs})`], [t("rb.shear"), `VRd,c ${fmt(st.VRdc, 0)} · VRd,max ${fmt(st.VRdmax, 0)} kN`],
+    [t("rb.defl"), d.deflection ? `${fmt(d.deflection.mm, 1)} / ${fmt(d.deflection.limit, 0)} mm` : "—"]]; }
+  const right = el("div"); right.append(kvList(rows));
+  if (d.checks.length) { const ul = el("ul", null, "checks"); d.checks.forEach(c => ul.append(el("li", chk(c)))); right.append(ul); }
+  grid.append(secs, right); return [head, grid];
 }
-function frameLines() {
-  const lines = new Map();
-  for (const d of Object.values(state.result.design)) if (d.kind !== "column") { const k = `${d.kind}|${d.line}`; if (!lines.has(k)) lines.set(k, []); lines.get(k).push(d.name); }
-  return lines;
+function paneTable() {
+  const ds = Object.values(state.result.design).sort((a, b) => (a.kind === "column" ? 0 : 1) - (b.kind === "column" ? 0 : 1) || a.level - b.level || a.name.localeCompare(b.name));
+  const rows = ds.map(d => ({ name: d.name, fail: !d.ok, cells: [d.name, d.mark, `${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`,
+    d.kind === "column" ? `N ${fmt(d.N_max, 0)}` : `M+ ${fmt(d.M_sag, 0)} / M− ${fmt(Math.max(d.M_hog_i, d.M_hog_j), 0)} / V ${fmt(d.V, 0)}`,
+    d.kind === "column" ? `${d.bars.n}Ø${d.bars.d} (${d.bars.rho_pct}%)` : `${t("dwg.top")} ${d.bars.top_i.n}Ø${d.bars.top_i.d}/${d.bars.top_j.n}Ø${d.bars.top_j.d} · ${t("dwg.bot")} ${d.bars.bottom.n}Ø${d.bars.bottom.d}`,
+    `Ø${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid}`, (d.kind === "column" && d.utilisation != null ? fmt(d.utilisation, 2) + " " : "") + (d.checks[0] ? chk(d.checks[0]) : "")] }));
+  return [table([t("th.member"), t("th.mark"), "b×h", t("th.forces"), t("th.long"), t("th.stir"), t("th.note")], rows, r => select(r.name))];
 }
-function renderLineSelect() {
-  const sel = $("lineSel"), lines = frameLines(), keys = [...lines.keys()];
-  sel.replaceChildren(...keys.map(k => { const [kind, line] = k.split("|"); return new Option(`${kind === "beam_x" ? "x 向框架" : "y 向框架"} ${line}`, k); }));
-  if (!keys.includes(state.line)) state.line = keys[0];
-  sel.value = state.line;
+function drawing() {
+  if (!state.dwgCache || state.dwgCache.lang !== LANG) state.dwgCache = { lang: LANG, dwg: DWG.build(designPayload(), t) };
+  return state.dwgCache.dwg;
 }
-function renderMoment() {
-  const lines = frameLines(), names = lines.get(state.line) || [], { res, design, fr } = state.result;
-  if (!names.length) { $("diag").textContent = ""; return; }
-  const kind = state.line.split("|")[0], ax = kind === "beam_x" ? 0 : 1, coords = ax ? fr.ys : fr.xs, zs = fr.zs;
-  const W = 900, H = 120 + 110 * (zs.length - 1), pad = 50;
-  const sx = (W - 2 * pad) / (coords[coords.length - 1] - coords[0] || 1), sz = (H - 70) / (zs[zs.length - 1] - zs[0] || 1);
-  const X = v => pad + (v - coords[0]) * sx, Z = v => H - 35 - (v - zs[0]) * sz;
-  let Mmax = 1; for (const n of names) for (const c of Object.values(res.members[n].combos)) for (const v of c.diagram) Mmax = Math.max(Mmax, Math.abs(v));
-  const ms = 0.32 * Math.min(...zs.slice(1).map((z, i) => z - zs[i])) * sz / Mmax;
-  const out = [`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="弯矩包络图">`];
-  // columns on this line
-  for (const d of Object.values(design)) if (d.kind === "column" && Math.abs(d.i[1 - ax] - names.map(n => design[n].i[1 - ax])[0]) < 1e-6)
-    out.push(`<line x1="${X(d.i[ax])}" x2="${X(d.i[ax])}" y1="${Z(d.i[2])}" y2="${Z(d.j[2])}" stroke="var(--muted)" stroke-width="5" stroke-opacity=".45"/>`);
-  for (const n of names) {
-    const d = design[n], cs = Object.values(res.members[n].combos), npt = cs[0].diagram.length, z = d.i[2];
-    const xs = Array.from({ length: npt }, (_, k) => X(d.i[ax] + (d.j[ax] - d.i[ax]) * k / (npt - 1)));
-    const emax = xs.map((_, k) => Math.max(0, ...cs.map(c => c.diagram[k]))), emin = xs.map((_, k) => Math.min(0, ...cs.map(c => c.diagram[k])));
-    const poly = (arr) => `M${xs[0]},${Z(z)} ` + arr.map((v, k) => `L${xs[k].toFixed(1)},${(Z(z) + v * ms).toFixed(1)}`).join(" ") + ` L${xs[npt - 1]},${Z(z)} Z`;
-    out.push(`<path d="${poly(emax)}" fill="var(--steel)" fill-opacity=".35"/>`, `<path d="${poly(emin)}" fill="var(--rebar)" fill-opacity=".35"/>`);
-    out.push(`<line x1="${X(d.i[ax])}" x2="${X(d.j[ax])}" y1="${Z(z)}" y2="${Z(z)}" stroke="var(--ink)" stroke-width="2.5"/>`);
-    const xm = (X(d.i[ax]) + X(d.j[ax])) / 2;
-    out.push(`<text x="${xm}" y="${Z(z) - 6}" text-anchor="middle" font-size="11" fill="var(--ink)" font-family="var(--f-mono)">${d.mark}</text>`);
-    out.push(`<text x="${xm}" y="${Z(z) + d.M_sag * ms + 13}" text-anchor="middle" font-size="10.5" fill="var(--steel)" font-family="var(--f-mono)">${fmt(d.M_sag, 0)}</text>`);
-    out.push(`<text x="${X(d.i[ax]) + 6}" y="${Z(z) - d.M_hog_i * ms - 4}" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(d.M_hog_i, 0)}</text>`);
-    out.push(`<text x="${X(d.j[ax]) - 6}" y="${Z(z) - d.M_hog_j * ms - 4}" text-anchor="end" font-size="10.5" fill="var(--rebar)" font-family="var(--f-mono)">${fmt(d.M_hog_j, 0)}</text>`);
-  }
-  coords.forEach(v => out.push(`<text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--f-mono)">${fmt(v, 2)}</text>`));
-  out.push("</svg>");
-  $("diag").innerHTML = out.join("");
+function paneDwg() {
+  const dwg = drawing(), bar = el("div", null, "dwgbar");
+  for (const g of ["plans", "sections", "elevations", "schedule"]) { const b = el("button", t("dwg.g." + g)); b.type = "button"; b.setAttribute("aria-pressed", String(state.dwgGroup === g)); b.addEventListener("click", () => { state.dwgGroup = g; renderPane(); }); bar.append(b); }
+  const view = el("div", null, "dwgview");
+  const perRow = { plans: 1, sections: 6, elevations: 1, schedule: 1 }[state.dwgGroup], gap = { plans: 2500, sections: 300, elevations: 600, schedule: 0 }[state.dwgGroup];
+  const placed = []; let x = 0, y = 0, rowH = 0;
+  dwg.groups[state.dwgGroup].forEach((B, k) => { if (k && k % perRow === 0) { y -= rowH + gap; x = 0; rowH = 0; } placed.push({ B, dx: x - B.minx, dy: y - B.maxy }); x += B.maxx - B.minx + gap; rowH = Math.max(rowH, B.maxy - B.miny); });
+  view.innerHTML = DWG.toSVG(placed);
+  const btns = el("div", null, "btns"); btns.style.marginTop = "10px";
+  const b1 = el("button", t("ex.zip"), "primary"); b1.type = "button"; b1.addEventListener("click", exportZip);
+  const b2 = el("button", t("ex.svg")); b2.type = "button"; b2.addEventListener("click", () => save(fname() + "_drawings.svg", DWG.toSVG(dwg.placed, { standalone: true }), "dlStatus"));
+  btns.append(b1, b2);
+  const st = el("div", null, "status"); st.id = "dlStatus"; setTimeout(() => paintStatus("dlStatus"));
+  return [bar, view, btns, st, el("p", t("ex.dxfNote"), "note")];
 }
-function renderTable() {
-  const ds = Object.values(state.result.design);
-  const mk = (tag, txt, cls) => { const e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; return e; };
-  const t = document.createElement("table");
-  const thead = document.createElement("thead"); const hr = document.createElement("tr");
-  for (const h of ["构件", "编号", "b×h", "内力", "纵筋", "箍筋", "利用 / 备注"]) hr.append(mk("th", h));
-  thead.append(hr); const tb = document.createElement("tbody");
-  ds.sort((a, b) => (a.kind === "column" ? 0 : 1) - (b.kind === "column" ? 0 : 1) || a.level - b.level || a.name.localeCompare(b.name));
-  for (const d of ds) {
-    const tr = document.createElement("tr"); if (!d.ok) tr.className = "fail";
-    const force = d.kind === "column" ? `N ${fmt(d.N_max, 0)}` : `M+ ${fmt(d.M_sag, 0)} / M− ${fmt(Math.max(d.M_hog_i, d.M_hog_j), 0)} / V ${fmt(d.V, 0)}`;
-    const bars = d.kind === "column" ? `${d.bars.n}Φ${d.bars.d} (${d.bars.rho_pct}%)` : `上 ${d.bars.top_i.n}Φ${d.bars.top_i.d}/${d.bars.top_j.n}Φ${d.bars.top_j.d} 下 ${d.bars.bottom.n}Φ${d.bars.bottom.d}`;
-    const note = d.kind === "column" ? (d.utilisation != null ? fmt(d.utilisation, 2) : "—") + (d.checks.length ? " · " + d.checks[0] : "") : (d.checks[0] || "");
-    tr.append(mk("td", d.name, "mono"), mk("td", d.mark, "mono"), mk("td", `${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)}`, "mono"), mk("td", force, "mono"), mk("td", bars, "mono"), mk("td", `Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid}`, "mono"), mk("td", note));
-    tr.addEventListener("click", () => select(d.name)); tb.append(tr);
-  }
-  t.append(thead, tb); $("tbl").replaceChildren(t);
+function paneFiles() {
+  const wrap = el("div", null, "export");
+  const c1 = el("div", null, "card"); c1.append(el("h3", t("ex.fcTitle")));
+  const ol = el("ol"); ["ex.fc1", "ex.fc2", "ex.fc3"].forEach(k => ol.append(el("li", t(k)))); c1.append(ol);
+  const b1 = el("div", null, "btns"), d1 = el("button", t("ex.dlMacro"), "primary"), cp = el("button", t("ex.cpMacro")); d1.type = cp.type = "button";
+  d1.addEventListener("click", () => save(fname() + "_freecad_macro.txt", macroText(), "fcStatus")); cp.addEventListener("click", () => copyText(macroText(), "fcStatus"));
+  b1.append(d1, cp); const s1 = el("div", null, "status"); s1.id = "fcStatus"; c1.append(b1, s1);
+  const c2 = el("div", null, "card"); c2.append(el("h3", t("ex.mcpTitle")), el("p", t("ex.mcp")));
+  const b2 = el("div", null, "btns");
+  for (const [k, fn] of [["design.json", () => save(fname() + "_design.json", JSON.stringify(designPayload(), null, 1), "fStatus")], ["model.json", () => save(fname() + "_model.json", JSON.stringify(state.cfgUsed, null, 1), "fStatus")], [t("ex.report"), () => save(fname() + "_report.md", reportMd(), "fStatus")]]) { const b = el("button", k); b.type = "button"; b.addEventListener("click", fn); b2.append(b); }
+  const s2 = el("div", null, "status"); s2.id = "fStatus"; c2.append(b2, s2);
+  wrap.append(c1, c2); setTimeout(() => { paintStatus("fcStatus"); paintStatus("fStatus"); });
+  return [wrap];
 }
-function renderCalc() {
-  const { res } = state.result, m = res.meta, pane = $("pane-calc");
-  const mk = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; };
-  const els = [];
-  els.push(mk("h3", "材料与组合"));
-  els.push(kvList([["规范", m.code === "EC2" ? "Eurocode 2 / EN 1990 / EN 1998（简化）" : "GB 50010 / GB 55001 / GB 50011（简化）"], ["材料", `${m.mat.concrete}  fcd=${fmt(m.mat.fcd, 1)} MPa · ${m.mat.steel} fyd=${fmt(m.mat.fyd, 0)} MPa · 保护层 ${m.mat.cover * 1000} mm`],
-    ["刚度", "开裂折减：梁 0.5 EI，柱 0.7 EI；柱脚固接"], ["重力", m.gravity ? "开" : "关"], ["横向力", m.lateral === "seismic" ? `地震（底部剪力法）Cs=${fmt(m.latInfo.Cs, 3)}，W=${fmt(m.latInfo.W, 0)} kN，V=${fmt(m.latInfo.V, 0)} kN` : m.lateral === "wind" ? `风 q=${m.latInfo.q_kPa} kPa · Cf=${m.latInfo.Cf}` : "无"]]));
-  const ul = document.createElement("ul"); ul.className = "assume";
-  for (const [n, f] of Object.entries(m.combos)) ul.append(mk("li", `${n} = ` + Object.entries(f).map(([k, v]) => `${+v.toFixed(2)}·${k}`).join(" + ")));
-  els.push(ul);
-  const t = document.createElement("table"); const hr = document.createElement("tr");
-  for (const h of ["楼层", "重力代表值 W (kN)", ...Object.keys(m.latForces).map(c => `${c} 楼层力 (kN)`)]) hr.append(mk("th", h));
-  const th = document.createElement("thead"); th.append(hr); const tb = document.createElement("tbody");
-  for (const iz in m.levelW) { const tr = document.createElement("tr"); tr.append(mk("td", iz), mk("td", fmt(m.levelW[iz], 0)), ...Object.values(m.latForces).map(f => mk("td", fmt(f[iz], 1)))); tb.append(tr); }
-  t.append(th, tb); const w1 = document.createElement("div"); w1.className = "tablewrap"; w1.style.marginTop = "12px"; w1.append(t); els.push(w1);
-  if (Object.keys(res.drift).length) {
-    const t2 = document.createElement("table"); const h2 = document.createElement("tr");
-    for (const h of ["工况", "楼层", "ux (mm)", "uy (mm)", "层间位移角"]) h2.append(mk("th", h));
-    const th2 = document.createElement("thead"); th2.append(h2); const tb2 = document.createElement("tbody");
-    for (const [c, rows] of Object.entries(res.drift)) for (const r of rows) { const tr = document.createElement("tr"); tr.append(mk("td", c), mk("td", r.level), mk("td", fmt(r.ux, 1)), mk("td", fmt(r.uy, 1)), mk("td", r.ratio ? "1/" + Math.round(1 / r.ratio) : "—")); tb2.append(tr); }
-    t2.append(th2, tb2); const w2 = document.createElement("div"); w2.className = "tablewrap"; w2.style.marginTop = "12px"; w2.append(t2); els.push(w2);
-  }
-  pane.replaceChildren(...els);
+function setStep(step) {
+  state.step = step;
+  document.querySelectorAll(".steptabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.step === step)));
+  document.querySelectorAll(".flowstep").forEach(b => b.classList.toggle("on", b.dataset.go === step));
+  $("vbarFE").hidden = step !== "fe"; $("vbarRB").hidden = step === "fe";
+  renderSubtabs(); buildScene(); renderPane();
 }
-function showTab(name) {
-  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-  for (const p of ["member", "moment", "table", "calc", "export"]) $("pane-" + p).hidden = p !== name;
-  if (name === "moment") renderMoment();
-}
-function renderAll() {
-  renderKPIs(); buildScene();
-  if (!state.fitted) { fitView(); state.fitted = true; }
-  renderMember(); renderLineSelect(); renderMoment(); renderTable(); renderCalc();
-}
+function renderComboSel() { const s = $("comboSel"); s.replaceChildren(...comboList().map(c => new Option(c === "ENV" ? t("v.env") : c, c))); s.value = state.combo; }
+function renderAll() { renderKPIs(); renderComboSel(); if (!state.fitted) { fitView(); state.fitted = true; } buildScene(); renderSubtabs(); renderPane(); }
 
 // ---------------------------------------------------------------- exports
+const fname = () => (state.cfgUsed.project || "rc_frame").replace(/[^\w一-龥À-ɏ-]+/g, "_").slice(0, 40) || "rc_frame";
 function designPayload() { return RC.designPayload(state.cfgUsed, state.result.fr, state.result.res, state.result.design); }
-function macroText() {
-  const json = JSON.stringify(designPayload()).replace(/"""/g, '\\"\\"\\"');
-  return MACRO_PY.replace("__DESIGN_JSON__", () => json);
-}
+function macroText() { const json = JSON.stringify(designPayload()); return MACRO_PY.replace("__DESIGN_JSON__", () => json); }
 function reportMd() {
   const { res, design } = state.result, m = res.meta, L = [];
-  L.push(`# ${state.cfgUsed.project} — 初步有限元分析与配筋`, "", `- 规范 ${m.code}，${m.mat.concrete} / ${m.mat.steel}`, `- 重力：${m.gravity ? "开" : "关"}；横向力：${m.lateral}`);
-  if (m.latInfo) L.push("- 横向参数：" + Object.entries(m.latInfo).map(([k, v]) => `${k}=${(+v).toFixed(3)}`).join(", "));
-  L.push("", "## 照片识别假设", "", ...(state.cfgUsed.assumptions || []).map(a => "- " + a), "", "## 荷载组合", "");
+  L.push(`# ${state.cfgUsed.project} — ${t("rep.title")}`, "", `- ${t("ld.codeK")}: ${m.code}, ${m.mat.concrete} / ${m.mat.steel}`, `- ${t("ld.gravK")}: ${m.gravity ? "✓" : "—"}; ${t("ld.lat")}: ${m.lateral}`);
+  if (m.latInfo) L.push("- " + Object.entries(m.latInfo).map(([k, v]) => `${k}=${(+v).toFixed(3)}`).join(", "));
+  L.push("", `## ${t("rep.assume")}`, "", ...(state.cfgUsed.assumptions || []).map(a => "- " + a), "", `## ${t("rep.combos")}`, "");
   for (const [n, f] of Object.entries(m.combos)) L.push(`- ${n} = ` + Object.entries(f).map(([k, v]) => `${+v.toFixed(2)}·${k}`).join(" + "));
-  L.push("", "## 柱", "", "| 构件 | 编号 | b×h | N_max kN | 纵筋 | ρ% | 箍筋 | 利用率 | 备注 |", "|---|---|---|---|---|---|---|---|---|");
-  for (const d of Object.values(design)) if (d.kind === "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.N_max, 0)} | ${d.bars.n}Φ${d.bars.d} | ${d.bars.rho_pct} | Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.utilisation != null ? fmt(d.utilisation, 2) : "-"} | ${d.checks.join("; ")} |`);
-  L.push("", "## 梁", "", "| 构件 | 编号 | b×h | M+ / M-i / M-j kNm | V kN | 底筋 | 面筋 i / j | 箍筋 | 备注 |", "|---|---|---|---|---|---|---|---|---|");
-  for (const d of Object.values(design)) if (d.kind !== "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.M_sag, 0)} / ${fmt(d.M_hog_i, 0)} / ${fmt(d.M_hog_j, 0)} | ${fmt(d.V, 0)} | ${d.bars.bottom.n}Φ${d.bars.bottom.d} | ${d.bars.top_i.n}Φ${d.bars.top_i.d} / ${d.bars.top_j.n}Φ${d.bars.top_j.d} | Φ${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.checks.join("; ")} |`);
-  L.push("", "> 初步设计：未计二阶效应、扭转、强柱弱梁、节点、基础、锚固搭接与裂缝；须由注册结构工程师复核。");
+  L.push("", `## ${t("rep.cols")}`, "", `| ${t("th.member")} | ${t("th.mark")} | b×h | N kN | ${t("th.long")} | ρ% | ${t("th.stir")} | ${t("rb.util")} | ${t("th.note")} |`, "|---|---|---|---|---|---|---|---|---|");
+  for (const d of Object.values(design)) if (d.kind === "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.N_max, 0)} | ${d.bars.n}Ø${d.bars.d} | ${d.bars.rho_pct} | Ø${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.utilisation != null ? fmt(d.utilisation, 2) : "-"} | ${d.checks.map(chk).join("; ")} |`);
+  L.push("", `## ${t("rep.beams")}`, "", `| ${t("th.member")} | ${t("th.mark")} | b×h | M+ / M-i / M-j kNm | V kN | ${t("dwg.bot")} | ${t("dwg.top")} i / j | ${t("th.stir")} | ${t("th.note")} |`, "|---|---|---|---|---|---|---|---|---|");
+  for (const d of Object.values(design)) if (d.kind !== "column") L.push(`| ${d.name} | ${d.mark} | ${Math.round(d.b * 1000)}×${Math.round(d.h * 1000)} | ${fmt(d.M_sag, 0)} / ${fmt(d.M_hog_i, 0)} / ${fmt(d.M_hog_j, 0)} | ${fmt(d.V, 0)} | ${d.bars.bottom.n}Ø${d.bars.bottom.d} | ${d.bars.top_i.n}Ø${d.bars.top_i.d} / ${d.bars.top_j.n}Ø${d.bars.top_j.d} | Ø${d.stirrups.d}@${d.stirrups.s_end}/${d.stirrups.s_mid} | ${d.checks.map(chk).join("; ")} |`);
+  L.push("", "> " + t("app.disclaimer"));
   return L.join("\n") + "\n";
 }
 let DL = null;
-async function save(filename, data, statusEl) {
-  statusEl.classList.remove("err");
-  if (!DL) { showFallback(data); statusEl.textContent = "此视图无法下载文件，内容已显示在下方文本框，可全选复制。"; return; }
-  try { await DL.save({ filename, data }); statusEl.textContent = `已保存 ${filename}`; }
-  catch (e) {
-    if (e && e.code === "declined") statusEl.textContent = "已取消保存。";
-    else { showFallback(data); statusEl.textContent = "无法下载（" + ((e && e.code) || "错误") + "），内容已显示在下方文本框。"; statusEl.classList.add("err"); }
-  }
+async function exportZip() {
+  const dwg = drawing(), n = fname(), dxf = DWG.toDXF(dwg);
+  const files = [{ name: n + ".dxf", data: dxf }, { name: n + "_drawings.svg", data: DWG.toSVG(dwg.placed, { standalone: true }) }, { name: n + "_freecad.FCMacro", data: macroText() }, { name: n + "_design.json", data: JSON.stringify(designPayload(), null, 1) }, { name: n + "_report.md", data: reportMd() }, { name: "README.txt", data: t("ex.readme") }];
+  await save(n + "_dxf_freecad.zip", DWG.zip(files), "dlStatus", dxf);
 }
-function showFallback(text) { const t = $("fallbackText"); t.value = text; t.hidden = false; }
-async function copyText(text, statusEl) {
-  try { await navigator.clipboard.writeText(text); statusEl.textContent = "已复制到剪贴板。"; }
-  catch { showFallback(text); const t = $("fallbackText"); t.focus(); t.select(); statusEl.textContent = "无法直接复制，已在下方文本框选中，请手动复制。"; }
+async function save(filename, data, statusId, fallbackText) {
+  if (!DL) { showFallback(typeof data === "string" ? data : fallbackText || ""); setStatus(statusId, "ex.noDl"); return; }
+  try { await DL.save({ filename, data }); setStatus(statusId, "ex.saved", { f: filename }); }
+  catch (e) { if (e && e.code === "declined") setStatus(statusId, "ex.declined"); else { showFallback(typeof data === "string" ? data : fallbackText || ""); setStatus(statusId, "ex.failDl", { c: (e && e.code) || "error" }, true); } }
+}
+function showFallback(text) { const f = $("fallbackText"); f.value = text; f.hidden = false; }
+async function copyText(text, statusId) {
+  try { await navigator.clipboard.writeText(text); setStatus(statusId, "ex.copied"); }
+  catch { showFallback(text); const f = $("fallbackText"); f.focus(); f.select(); setStatus(statusId, "ex.copyFail"); }
 }
 
-// ---------------------------------------------------------------- photo → model
-let SAMPLE_FN = null, photos = [], aiCtl = null;
+// ---------------------------------------------------------------- unified input
+let SAMPLE_FN = null, DICT = null, photos = [], aiCtl = null, dictBase = "";
 function renderThumbs() {
-  const box = $("thumbs");
-  box.replaceChildren(...photos.map((f, k) => {
-    const fig = document.createElement("figure"); const img = document.createElement("img"); img.alt = "照片 " + (k + 1); img.src = URL.createObjectURL(f);
-    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "移除照片 " + (k + 1));
-    x.addEventListener("click", () => { photos.splice(k, 1); renderThumbs(); });
+  $("thumbs").replaceChildren(...photos.map((f, k) => {
+    const fig = el("figure"), img = el("img"); img.alt = t("in.img", { n: k + 1 }); img.src = URL.createObjectURL(f);
+    const x = el("button", "×"); x.type = "button"; x.setAttribute("aria-label", t("in.rm", { n: k + 1 })); x.addEventListener("click", () => { photos.splice(k, 1); renderThumbs(); });
     fig.append(img, x); return fig;
   }));
-  $("btnAI").disabled = !photos.length || !SAMPLE_FN;
+  $("btnAI").disabled = !SAMPLE_FN || (!photos.length && !$("prompt").value.trim());
 }
-function addFiles(files) {
-  const max = (state.imgLimits && state.imgLimits.maxCount) || 4;
-  for (const f of files) if (f.type.startsWith("image/") && photos.length < max) photos.push(f);
-  renderThumbs();
-  if (photos.length && SAMPLE_FN) $("aiStatus").textContent = `已选 ${photos.length} 张照片。点击“识别并建模”。`;
+function addFiles(files) { const max = (state.imgLimits && state.imgLimits.maxCount) || 4; for (const f of files) if (f.type.startsWith("image/") && photos.length < max) photos.push(f); renderThumbs(); }
+function scaleChoice() { const v = document.querySelector("input[name=scale]:checked").value; return v === "auto" ? 0 : v === "custom" ? Math.min(Math.max(+$("scaleCustom").value || 1, 1), 500) : +v; }
+function currentModelBrief() {
+  if (!state.cfgUsed || state.isExample) return "";
+  const c = state.cfgUsed, sp = a => a.slice(1).map((v, i) => +(v - a[i]).toFixed(3)), mm = s => ({ b: Math.round(s.b * 1000), h: Math.round(s.h * 1000) });
+  return JSON.stringify({ project: c.project, x_spans: sp(c.grid.x), y_spans: sp(c.grid.y), storey_heights: sp(c.grid.levels), column: mm(c.sections.column), beam_x: mm(c.sections.beam_x), beam_y: mm(c.sections.beam_y), omit: c.omit, code: c.code });
 }
-const PROMPT = (notes, target) => `你是结构工程师。附图可能是建筑，也可能是任何物体（家具、器物、玩具、雕塑、车辆、植物、手绘草图……）。无论是什么，都必须把它转换成一个规则正交轴网的钢筋混凝土框架模型，绝不拒绝、绝不回复“不是建筑”。
+const LANG_NAME = { zh: "Simplified Chinese", en: "English", fr: "French" };
+function buildPrompt(text, nImg, scale) {
+  const cur = currentModelBrief();
+  return `You are a structural engineer. Convert the user's input into a regular orthogonal-grid REINFORCED-CONCRETE FRAME model. Never refuse, and never answer "this is not a building".
 
-如果是建筑：
-- 数楼层，按窗、门、壁柱、立面分隔的开间节奏定 x 向（正立面方向）跨度。
-- 用已知尺寸定比例：门高约 2.1 m，窗台 0.9 m，普通层高 2.8–3.3 m，底层商铺 3.6–4.5 m，标准砖一皮约 60 mm，汽车长约 4.5 m。
-- 看不到进深时按建筑类型估计，住宅一般 9–12 m。
+INPUT: ${nImg ? nImg + " image(s) attached (photos of buildings or objects, or hand-drawn sketches/plans)" : "no image"}${text ? "; user text (typed or dictated, any language): «" + text.replace(/[«»]/g, "") + "»" : ""}.
+${cur ? "CURRENT MODEL (if the user asks to change it, e.g. 'add a storey' or 'make the spans 6 m', return the full modified model; otherwise start a new one): " + cur : ""}
 
-如果不是建筑：
-- 先估计物体真实尺寸，再等比放大成结构。${target ? `放大后物体最大尺寸约 ${target} m。` : "放大后最大尺寸不少于 8 m，且每层层高不小于 3 m。"}
-- 提取它的承重骨架：
-  - 腿、立杆、支柱、墙肢 → 柱。
-  - 横档、边框、横梁、桌面边缘 → 梁。
-  - 座面、台面、隔板、平台 → 楼板（层）。
-- 把骨架对齐到正交轴网：
-  - 列 ix（x 向）、行 iy（y 向）、层 iz。iz=0 为地面，柱 C{ix}_{iy}_{iz} 位于第 iz 层下方。
-  - 原物缺的部分用删除列表表示。例：椅子靠背只在后排，就删去前排第 2 层的柱和梁，以及第 2 层的楼板。
-- 斜杆、曲线按最接近的竖直或水平构件近似，并写进假设。
-- 必须保证每个保留构件都能通过其他构件连到地面柱。
+HOW TO READ THE INPUT
+- Photo of a real building: count the storeys and use the window/door/pier rhythm for the spans. Scale from known sizes: door 2.1 m, sill 0.9 m, storey 2.8–3.3 m (shop ground floor 3.6–4.5 m), brick course ~60–75 mm, car ~4.5 m. When the depth is not visible, estimate it by building type.
+- Hand-drawn sketch or plan: read any written dimensions first. Otherwise make it realistic: straighten the lines onto an orthogonal grid, round spans to typical values (3–8 m) and storeys to 3.0–3.6 m, and give realistic member sizes.
+- Any other object (furniture, toy, sculpture, vehicle, plant, drawing…): estimate its real size, then scale it up${scale ? ` by a factor of EXACTLY ${scale}, i.e. multiply its real dimensions by ${scale} (clamp only if a span would leave 1.5–15 m)` : " so that its largest dimension is at least 8 m and every storey is at least 3 m"}. Map the load path: legs and posts become columns, rails and frames become beams, and seats, tops and shelves become floors/slabs. Remove the parts the object does not have with the omit lists (column C{ix}_{iy}_{iz} sits below level iz; iz=0 is the ground).
+- Text only: build what the text describes, with sensible defaults.
+- Every kept member must connect to a ground column. Approximate inclined or curved members by the nearest vertical or horizontal ones.
 
-通用规则：
-- 跨度取 0.1 m 整数，每跨 1.5–15 m；x、y 方向各不超过 10 跨，最多 15 层，层高 2.4–8 m。
-- 截面：梁 h≈L/12，b≈h/2 且 ≥250 mm；柱随层数和跨度加大，2–3 层 ≥350×350，4–6 层 ≥400×400；截面尺寸取 50 mm 的整数倍。
-- 活载：住宅 2.0，办公 2.5–3.0，商铺或物体放大后的平台 3.5–5.0 kPa；屋面 0.5–2.0。外围护线荷载（kN/m）：砖墙约 7–10，轻质墙约 3–5，无围护取 0–1。
+LIMITS: spans 1.5–15 m in 0.1 m steps; at most 10 bays per direction; at most 15 storeys; storey height 2.4–8 m. Sections in multiples of 50 mm: beam h≈L/12 and b≈h/2 with b ≥ 250; columns ≥ 350×350 for 2–3 storeys and ≥ 400×400 for 4–6 storeys, larger above that. Live load: housing 2.0, office 2.5–3.0, shop or platform 3.5–5.0 kPa; roof 0.5–2.0. Façade line load in kN/m: brick 7–10, light wall 3–5, none 0–1.
 
-${notes ? "用户补充说明（优先采用）：" + notes + "\n\n" : ""}只回复一个 JSON 对象，不要其他文字。格式如下：
-{"object":"识别出的东西","is_building":true,"real_size_m":"原物估计尺寸，如 0.5×0.5×0.9","scale_factor":1,"project":"简短中文名称","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"omit_columns":[[0,0,2]],"omit_beams_x":[[0,0,2]],"omit_beams_y":[[0,0,2]],"omit_panels":[[0,0,2]],"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 或 GB50010（照片明显在中国或用户要求时用 GB50010，否则 EC2）","confidence":"low|medium|high","assumptions":["每条一句中文：比例参照、放大倍数、骨架如何对应柱梁板、删除了哪些构件及原因"]}
-不需要删除时，删除列表给 []。`;
+Reply with ONE JSON object only. Write "project" and every "assumptions" item in ${LANG_NAME[LANG]}:
+{"mode":"new|modify","input_kind":"photo|sketch|text|object","object":"what it is","is_building":true,"real_size_m":"e.g. 0.45x0.45x0.9","scale_factor":1,"project":"short name","x_spans":[4.5,4.5],"y_spans":[5.0,4.0],"storey_heights":[3.3,3.0],"column":{"b":400,"h":400},"beam_x":{"b":300,"h":500},"beam_y":{"b":300,"h":550},"slab_mm":150,"omit_columns":[[0,0,2]],"omit_beams_x":[],"omit_beams_y":[],"omit_panels":[],"live_kPa":2.0,"roof_live_kPa":1.0,"facade_kN_m":8,"code":"EC2 or GB50010 (use GB50010 when the site is clearly in China or the user asks for GB)","confidence":"low|medium|high","assumptions":["one short sentence each: scale reference, scale factor, how the skeleton maps to columns/beams/slabs, removed members"]}`;
+}
 function applyAI(o) {
-  if (!o || typeof o !== "object") throw new Error("Claude 没有返回模型数据。");
-  if (o.error && !o.x_spans) throw new Error("没有得到模型：" + String(o.error).slice(0, 200) + "。可在补充说明里写“按物体骨架放大建模”后重试。");
+  if (!o || typeof o !== "object" || !o.x_spans) throw { key: "ai.noModel" };
   const nums = (a, lo, hi, max) => Array.isArray(a) ? a.map(Number).filter(v => isFinite(v)).map(v => Math.min(Math.max(+v.toFixed(2), lo), hi)).slice(0, max) : [];
   const xs = nums(o.x_spans, 1.5, 15, 10), ys = nums(o.y_spans, 1.5, 15, 10), hs = nums(o.storey_heights, 2.4, 8, 15);
-  const idx3 = (a) => Array.isArray(a) ? a.filter(t => Array.isArray(t) && t.length === 3 && t.every(v => Number.isInteger(+v) && +v >= 0)).map(t => t.map(Number)).slice(0, 400) : [];
-  const omit = [...idx3(o.omit_columns).filter(t => t[2] >= 1).map(t => `C${t[0]}_${t[1]}_${t[2]}`), ...idx3(o.omit_beams_x).map(t => `BX${t[0]}_${t[1]}_${t[2]}`), ...idx3(o.omit_beams_y).map(t => `BY${t[0]}_${t[1]}_${t[2]}`)];
-  if (!xs.length || !ys.length || !hs.length) throw new Error("返回的跨度或层高为空，请换一张更清晰的照片或补充说明后重试。");
-  const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.min(Math.max(+s.b, 200), 1200) / 1000, h: Math.min(Math.max(+s.h, 200), 1500) / 1000 } : def;
-  const code = o.code === "GB50010" ? "GB50010" : "EC2";
-  const num = (v, def, lo, hi) => isFinite(+v) && v !== null && v !== "" ? Math.min(Math.max(+v, lo), hi) : def;
-  const b = state.base;
+  if (!xs.length || !ys.length || !hs.length) throw { key: "ai.empty" };
+  const idx3 = a => Array.isArray(a) ? a.filter(q => Array.isArray(q) && q.length === 3 && q.every(v => Number.isInteger(+v) && +v >= 0)).map(q => q.map(Number)).slice(0, 400) : [];
+  const omit = [...idx3(o.omit_columns).filter(q => q[2] >= 1).map(q => `C${q[0]}_${q[1]}_${q[2]}`), ...idx3(o.omit_beams_x).map(q => `BX${q[0]}_${q[1]}_${q[2]}`), ...idx3(o.omit_beams_y).map(q => `BY${q[0]}_${q[1]}_${q[2]}`)];
+  const sec = (s, def) => s && isFinite(+s.b) && isFinite(+s.h) ? { b: Math.min(Math.max(+s.b, 200), 1500) / 1000, h: Math.min(Math.max(+s.h, 200), 2000) / 1000 } : def;
+  const num = (v, def, lo, hi) => v !== null && v !== "" && v !== undefined && isFinite(+v) ? Math.min(Math.max(+v, lo), hi) : def;
+  const code = o.code === "GB50010" ? "GB50010" : "EC2", b = state.base, head = [];
+  if (o.object) head.push(t("ai.object", { o: String(o.object).slice(0, 60), k: t("ai.kind." + (["photo", "sketch", "text", "object"].includes(o.input_kind) ? o.input_kind : "photo")) }) + (o.is_building === false ? t("ai.scaled", { s: String(o.real_size_m || "?").slice(0, 40), f: isFinite(+o.scale_factor) ? +(+o.scale_factor).toFixed(1) : "?" }) : ""));
   state.base = {
-    project: String(o.project || "照片建模").slice(0, 60), code, concrete: code === "EC2" ? "C30/37" : "C30", steel: code === "EC2" ? "B500B" : "HRB400",
+    project: String(o.project || "RC").slice(0, 60), code, concrete: code === "EC2" ? "C30/37" : "C30", steel: code === "EC2" ? "B500B" : "HRB400",
     spans: { x: xs, y: ys, h: hs },
     sections: { column: sec(o.column, b.sections.column), beam_x: sec(o.beam_x, b.sections.beam_x), beam_y: sec(o.beam_y, b.sections.beam_y) },
     slab: { thickness: num(o.slab_mm, 150, 100, 400) / 1000 }, omit, omit_panels: idx3(o.omit_panels),
     loads: { finishes_kPa: 1.5, roof_finishes_kPa: 2.5, live_kPa: num(o.live_kPa, 2, 0, 10), roof_live_kPa: num(o.roof_live_kPa, 1, 0, 5), facade_line_kN_m: num(o.facade_kN_m, 8, 0, 25) },
     lateral: Object.assign({}, b.lateral),
-    assumptions: (o.object ? [`识别对象：${String(o.object).slice(0, 60)}${o.is_building === false ? `（非建筑，原尺寸约 ${String(o.real_size_m || "?").slice(0, 40)}，放大 ${isFinite(+o.scale_factor) ? Math.round(+o.scale_factor) : "?"} 倍）` : ""}`] : []).concat((Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12)).concat([`识别置信度：${({ low: "低", medium: "中", high: "高" })[o.confidence] || "未给出"}`])
+    assumptions: head.concat((Array.isArray(o.assumptions) ? o.assumptions : []).map(a => String(a).slice(0, 240)).slice(0, 12)).concat([t("ai.conf", { c: t("ai.c." + (["low", "medium", "high"].includes(o.confidence) ? o.confidence : "none")) })])
   };
   state.isExample = false; state.fitted = false; state.selected = null;
-  writeForm(state.base); runNow();
-  if ($("runStatus").classList.contains("err") && (state.base.omit.length || state.base.omit_panels.length)) {
-    state.base.omit = []; state.base.omit_panels = [];
-    state.base.assumptions.push("按识别结果删除构件后无法形成稳定结构，已恢复为完整轴网");
-    writeForm(state.base); runNow();
-  }
+  writeForm(state.base);
+  if (!runNow() && (omit.length || state.base.omit_panels.length)) { state.base.omit = []; state.base.omit_panels = []; state.base.assumptions.push(t("ai.restored")); writeForm(state.base); runNow(); }
 }
 async function runAI() {
-  if (!SAMPLE_FN || !photos.length) return;
-  const st = $("aiStatus"); st.classList.remove("err");
+  const text = $("prompt").value.trim().slice(0, 1500);
+  if (!SAMPLE_FN || (!photos.length && !text)) return;
   aiCtl = new AbortController(); $("btnAI").disabled = true; $("btnStop").hidden = false;
-  st.textContent = "Claude 正在看照片、提取骨架并放大成结构…（约 20–60 秒）";
+  setStatus("aiStatus", "ai.working");
   try {
-    const o = await SAMPLE_FN.json(PROMPT($("notes").value.trim().slice(0, 600), +$("target").value > 0 ? Math.min(+$("target").value, 80) : 0), { images: photos, signal: aiCtl.signal, onText: ({ text }) => { st.textContent = "Claude 正在识别… 已生成 " + text.length + " 字"; } });
-    applyAI(o);
-    st.textContent = "识别完成，已生成模型并计算。可在下方修改尺寸后自动重算。";
+    const opts = { signal: aiCtl.signal, onText: ({ text: tx }) => setStatus("aiStatus", "ai.progress", { n: tx.length }) };
+    if (photos.length) opts.images = photos;
+    applyAI(await SAMPLE_FN.json(buildPrompt(text, photos.length, scaleChoice()), opts));
+    setStatus("aiStatus", "ai.done"); setStep("fe");
   } catch (e) {
-    const code = e && e.code;
-    const msg = { cancelled: "已停止。", not_granted: "未允许此页面调用 Claude，可手动填写下方参数。", rate_limited: "调用太频繁或已达用量上限，请稍后再试。", image_rejected: "照片无法读取（格式或尺寸），请换一张。", images_unavailable: "此视图不能发送图片给 Claude。", invalid_json: "返回格式有误，请再点一次。", refused: "Claude 拒绝了该请求，请换一张建筑照片。", session_expired: "登录已过期，请重新登录。" }[code];
-    st.textContent = msg || (e && e.message) || "识别失败，请重试。"; if (code !== "cancelled") st.classList.add("err");
-    if (code === "not_granted" || code === "images_unavailable" || code === "sampling_disabled") { SAMPLE_FN = null; }
+    const code = e && e.code, known = ["cancelled", "not_granted", "rate_limited", "image_rejected", "images_unavailable", "invalid_json", "refused", "session_expired"];
+    if (e && e.key) setStatus("aiStatus", e.key, null, true); else setStatus("aiStatus", known.includes(code) ? "ai.e." + code : "ai.e.other", null, code !== "cancelled");
+    if (code === "not_granted" || code === "sampling_disabled") SAMPLE_FN = null;
   } finally { $("btnStop").hidden = true; aiCtl = null; renderThumbs(); }
 }
-
-// ---------------------------------------------------------------- wire up
-function wire() {
-  $("btnCam").addEventListener("click", () => $("fileCam").click());
-  $("btnPick").addEventListener("click", () => $("filePick").click());
-  $("fileCam").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
-  $("filePick").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
-  const drop = $("drop");
-  drop.addEventListener("dragover", e => { e.preventDefault(); });
-  drop.addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
-  document.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) addFiles(fs); });
-  $("btnAI").addEventListener("click", runAI);
-  $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
-  $("code").addEventListener("change", () => { fillMatSelects($("code").value); scheduleRun(); });
-  document.querySelectorAll("input[name=lat]").forEach(r => r.addEventListener("change", () => { syncLatUI(); scheduleRun(); }));
-  document.querySelectorAll(".rail input:not([type=file]), .rail select").forEach(el => el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", scheduleRun));
-  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
-  $("lineSel").addEventListener("change", e => { state.line = e.target.value; renderMoment(); });
-  $("vFit").addEventListener("click", fitView);
-  $("vFocus").addEventListener("click", focusSel);
-  $("vRebar").addEventListener("click", e => { V.showAll = !V.showAll; e.currentTarget.setAttribute("aria-pressed", String(V.showAll)); buildScene(); });
-  $("vSlab").addEventListener("click", e => { V.showSlab = !V.showSlab; e.currentTarget.setAttribute("aria-pressed", String(V.showSlab)); if (V.slabs) { V.slabs.visible = V.showSlab; V.dirty = true; } });
-  const fn = () => (state.cfgUsed.project || "rc_frame").replace(/[^\w一-龥-]+/g, "_").slice(0, 40);
-  $("dlMacro").addEventListener("click", () => save(fn() + "_freecad_macro.txt", macroText(), $("macroStatus")));
-  $("cpMacro").addEventListener("click", () => copyText(macroText(), $("macroStatus")));
-  $("dlDesign").addEventListener("click", () => save(fn() + "_design.json", JSON.stringify(designPayload(), null, 1), $("dlStatus")));
-  $("dlModel").addEventListener("click", () => save(fn() + "_model.json", JSON.stringify(state.cfgUsed, null, 1), $("dlStatus")));
-  $("dlReport").addEventListener("click", () => save(fn() + "_report.md", reportMd(), $("dlStatus")));
+function toggleMic() {
+  if (!DICT) return;
+  const btn = $("btnMic");
+  if (btn.getAttribute("aria-pressed") === "true") { DICT.stop().catch(() => {}); return; }
+  dictBase = $("prompt").value ? $("prompt").value.replace(/\s*$/, " ") : "";
+  DICT.start({ language: LANG }).catch(e => {
+    if (e && e.code === "unavailable") DICT.start().catch(() => {});
+    else if (e && e.code === "not_granted") { btn.hidden = true; setStatus("aiStatus", "ai.micDenied"); }
+  });
 }
 
-async function boot() {
-  wire(); writeForm(state.base); initViewer(); runNow();
+// ---------------------------------------------------------------- wire
+function wire() {
+  document.querySelectorAll("input[name=lang]").forEach(r => r.addEventListener("change", () => {
+    LANG = r.value; try { localStorage.setItem("rcLang", LANG); } catch {}
+    applyI18n(); if (state.isExample) { state.base.project = SAMPLE.project; $("proj").value = projName(state.base); }
+    renderAssumptions(); if (state.result) { state.dwgCache = null; runNow(); }
+  }));
+  $("btnCam").addEventListener("click", () => $("fileCam").click());
+  $("btnPick").addEventListener("click", () => $("filePick").click());
+  for (const id of ["fileCam", "filePick"]) $(id).addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  const drop = $("drop");
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("drag"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag"); addFiles(e.dataTransfer.files); });
+  document.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) addFiles(fs); });
+  $("prompt").addEventListener("input", renderThumbs);
+  $("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runAI(); } });
+  $("btnAI").addEventListener("click", runAI);
+  $("btnStop").addEventListener("click", () => aiCtl && aiCtl.abort());
+  $("btnMic").addEventListener("click", toggleMic);
+  $("scaleCustom").addEventListener("focus", () => { document.querySelector("input[name=scale][value=custom]").checked = true; });
+  $("code").addEventListener("change", () => { fillMatSelects($("code").value); scheduleRun(); });
+  document.querySelectorAll("input[name=lat]").forEach(r => r.addEventListener("change", () => { syncLatUI(); scheduleRun(); }));
+  document.querySelectorAll(".rail .card:not(#inputCard) input, .rail .card:not(#inputCard) select").forEach(x => x.addEventListener(x.type === "text" || x.type === "number" ? "input" : "change", scheduleRun));
+  document.querySelectorAll(".steptabs button").forEach(b => b.addEventListener("click", () => setStep(b.dataset.step)));
+  document.querySelectorAll(".flowstep").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.go === "input") { $("inputCard").scrollIntoView({ behavior: "smooth", block: "start" }); $("prompt").focus({ preventScroll: true }); }
+    else { setStep(b.dataset.go); $("viewer").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  }));
+  document.querySelectorAll("input[name=diag]").forEach(r => r.addEventListener("change", () => { state.diag = r.value; buildScene(); if (state.sub.fe === "frame") renderPane(); }));
+  $("comboSel").addEventListener("change", e => { state.combo = e.target.value; state.comboAuto = false; buildScene(); renderPane(); });
+  $("dscale").addEventListener("input", e => { state.dscale = +e.target.value; buildScene(); });
+  $("vFit").addEventListener("click", fitView); $("vFocus").addEventListener("click", focusSel);
+  $("vRebar").addEventListener("click", e => { V.showAll = !V.showAll; e.currentTarget.setAttribute("aria-pressed", String(V.showAll)); buildScene(); });
+  $("vSlab").addEventListener("click", e => { V.showSlab = !V.showSlab; e.currentTarget.setAttribute("aria-pressed", String(V.showSlab)); if (V.slabs) { V.slabs.visible = V.showSlab; V.dirty = true; } });
+  $("vDims").addEventListener("click", e => { V.showDims = !V.showDims; e.currentTarget.setAttribute("aria-pressed", String(V.showDims)); buildScene(); });
+}
+function boot() {
+  let saved = null; try { saved = localStorage.getItem("rcLang"); } catch {}
+  const nav = (navigator.language || "en").toLowerCase();
+  LANG = saved && I18N[saved] ? saved : nav.startsWith("zh") ? "zh" : nav.startsWith("fr") ? "fr" : "en";
+  document.querySelector(`input[name=lang][value=${LANG}]`).checked = true;
+  applyI18n(); wire(); writeForm(state.base); initViewer();
+  setStatus("aiStatus", "ai.idle");
+  runNow(); setStep("fe");
   if (window.claude && claude.use) {
     claude.use("sample").then(async s => {
-      if (!s) { $("aiStatus").textContent = "此视图无法调用 Claude 识别照片；可直接在下方填写尺寸，计算照常进行。"; return; }
+      if (!s) { setStatus("aiStatus", "ai.noClaude"); return; }
       const lim = await s.limits().catch(() => null);
-      if (!lim || !lim.images) { $("aiStatus").textContent = "此视图不能发送图片给 Claude；可直接在下方填写尺寸。"; return; }
-      SAMPLE_FN = s; state.imgLimits = lim.images; renderThumbs();
+      SAMPLE_FN = s; state.imgLimits = lim && lim.images;
+      if (!state.imgLimits) { $("btnCam").hidden = true; $("btnPick").hidden = true; setStatus("aiStatus", "ai.noImg"); }
+      renderThumbs();
     });
     claude.use("downloads").then(d => { DL = d; });
-  } else {
-    $("aiStatus").textContent = "当前环境无法调用 Claude 识别照片；可直接在下方填写尺寸。";
-  }
+    claude.use("dictation").then(d => {
+      if (!d) return; DICT = d; $("btnMic").hidden = false;
+      d.onPartial(({ text }) => { $("prompt").value = dictBase + text; });
+      d.onFinal(({ text }) => { dictBase += text + " "; $("prompt").value = dictBase; renderThumbs(); });
+      d.onState(({ state: s }) => { $("btnMic").setAttribute("aria-pressed", String(s === "listening" || s === "starting")); if (s === "idle") { $("prompt").value = dictBase.trim(); renderThumbs(); } });
+    });
+  } else setStatus("aiStatus", "ai.noClaude");
+  renderThumbs();
 }
 boot();

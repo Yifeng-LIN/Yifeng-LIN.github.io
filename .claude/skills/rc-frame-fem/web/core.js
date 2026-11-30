@@ -174,6 +174,13 @@ const RC = (() => {
     });
   }
 
+  // deflection relative to the chord from a moment diagram (n points over L): v'' = M/EI, v(0)=v(L)=0
+  function relDefl(M, L, EI) {
+    const n = M.length, h = L / (n - 1), th = [0], v = [0];
+    for (let k = 1; k < n; k++) th.push(th[k - 1] + (M[k - 1] + M[k]) / 2 * h / EI);
+    for (let k = 1; k < n; k++) v.push(v[k - 1] + (th[k - 1] + th[k]) / 2 * h);
+    return v.map((y, k) => y - v[n - 1] * k / (n - 1));
+  }
   function analyze(fr, opts) {
     const cfg = fr.cfg, code = cfg.code === "GB50010" ? "GB50010" : "EC2";
     const mat = materials(code, cfg.concrete, cfg.steel);
@@ -289,7 +296,7 @@ const RC = (() => {
         feq[c] = f;
         for (let a = 0; a < 12; a++) { if (map[a] < 0) continue; const bi = Math.floor(a / 3), ci = a % 3; let s = 0; for (let r = 0; r < 3; r++) s += R[r][ci] * f[bi * 3 + r]; nodal[c][map[a]] += s; }
       }
-      elem[m.name] = { kl, R, map, feq, L: m.length };
+      elem[m.name] = { kl, R, map, feq, L: m.length, EIz: E * sp.Iz, EIy: E * sp.Iy };
     }
     // entries for diag duplicates: handled by summation in solver (both triangles not duplicated since b>=a)
     const disp = solveBanded(ndof, bw, entries, allCases.map(c => nodal[c]));
@@ -307,14 +314,16 @@ const RC = (() => {
         const f = new Float64Array(12);
         for (let i = 0; i < 12; i++) { let s = 0; for (let j = 0; j < 12; j++) s += e.kl[i][j] * dl[j]; f[i] = s - (e.feq[c] ? e.feq[c][i] : 0); }
         const tr = mload[m.name][c] ? mload[m.name][c].tr : [], ax = mload[m.name][c] ? mload[m.name][c].ax : 0;
-        const M = [], V = [], N = [];
+        const M = [], V = [], N = [], My = [], Vz = [];
         for (let k = 0; k < npt; k++) {
           const x = e.L * k / (npt - 1), [Q, Mq] = loadIntegrals(tr, x);
-          M.push(-f[5] + f[1] * x + Mq);   // sagging positive (beams)
-          V.push(f[1] + Q);
+          M.push(-f[5] + f[1] * x + Mq);   // moment in local x-y plane, sagging (+ = tension on -y side)
+          V.push(f[1] + Q);                // shear along local y
           N.push(f[0] + ax * x);           // compression positive
+          My.push(-f[4] - f[2] * x);       // moment in local x-z plane (columns: bending along global y)
+          Vz.push(f[2]);
         }
-        caseRes[m.name][c] = { M, V, N, Mz: [-f[5], f[11]], My: [f[4], -f[10]], Vz: Math.max(Math.abs(f[2]), Math.abs(f[8])) };
+        caseRes[m.name][c] = { M, V, N, My, Vz, Mz: [-f[5], f[11]], MyE: [f[4], -f[10]], VzMax: Math.max(Math.abs(f[2]), Math.abs(f[8])) };
       }
     }
     const cmb = combos(code, gravity, latCases, ltype);
@@ -329,7 +338,7 @@ const RC = (() => {
       for (const [cn, fac] of Object.entries(cmb.uls)) {
         const M = lin(m.name, fac, "M"), V = lin(m.name, fac, "V"), N = lin(m.name, fac, "N");
         if (m.kind === "column") {
-          const Mz = lin(m.name, fac, "Mz"), My = lin(m.name, fac, "My"), Vz = Object.entries(fac).reduce((s, [c, f]) => s + Math.abs(f) * caseRes[m.name][c].Vz, 0);
+          const Mz = lin(m.name, fac, "Mz"), My = lin(m.name, fac, "MyE"), Vz = Math.max(...lin(m.name, fac, "Vz").map(Math.abs));
           r.combos[cn] = { N_max_comp: Math.max(Math.max(...N), 0), N_min_comp: Math.min(...N), M_b: Math.max(...Mz.map(Math.abs)), M_h: Math.max(...My.map(Math.abs)), V: Math.max(Math.max(...V.map(Math.abs)), Vz) };
         } else {
           r.combos[cn] = { M_sag: Math.max(Math.max(...M), 0), M_hog_i: Math.max(-M[0], 0), M_hog_j: Math.max(-M[M.length - 1], 0), V: Math.max(...V.map(Math.abs)), diagram: M };
@@ -354,7 +363,13 @@ const RC = (() => {
       res.drift[cn] = rows;
     }
     // reactions check: sum vertical of ULS_G = sum of applied loads
-    res.D = D; res.nodeList = nodeList;
+    // SLS beam deflection relative to chord, exact for Euler-Bernoulli: v'' = M / EI
+    if (cmb.sls.SLS_char) for (const m of Object.values(fr.members)) {
+      if (m.kind === "column") continue;
+      const Mc = lin(m.name, cmb.sls.SLS_char, "M");
+      res.members[m.name].defl_mm = Math.max(...relDefl(Mc, m.length, elem[m.name].EIz).map(Math.abs)) * 1000;
+    }
+    res.D = D; res.nodeList = nodeList; res.caseRes = caseRes; res.cases = allCases; res.elem = elem; res.npt = npt;
     return res;
   }
 
@@ -412,14 +427,15 @@ const RC = (() => {
     for (const [key, M] of [["bottom", env.M_sag], ["top_i", env.M_hog_i], ["top_j", env.M_hog_j]]) {
       const [As1, As2] = flexureAs(M, b, d, mat), As = Math.max(As1, Asmin);
       let sel = chooseBars(As, b, cover, dst);
-      if (!sel || As > Asmax) { out.ok = false; out.checks.push(`${key} 需 As=${As.toFixed(0)}mm² 放不下/超4%，需加大截面`); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
-      if (As2 > 0) out.checks.push(`${key} 需受压钢筋 ${As2.toFixed(0)}mm²，建议加高梁`);
+      if (!sel || As > Asmax) { out.ok = false; out.checks.push({ c: "noFit", key, As: Math.round(As) }); sel = sel || { n: 2, d: 32, layers: 2, As: Math.round(2 * area(32)) }; }
+      if (As2 > 0) out.checks.push({ c: "compSteel", key, As: Math.round(As2) });
       sel.As_req = Math.round(As); out.bars[key] = sel;
     }
     const pt = Math.max(out.bars.top_i.d, out.bars.top_j.d);
     out.bars.top_cont = { n: 2, d: pt, layers: 1, As: Math.round(2 * area(pt)) };
     const st = stirrups(env.V, b, d, h, out.bars.bottom.As, mat, seismic);
-    if (!st.ok) { out.ok = false; out.checks.push(`剪力 ${st.VEd.toFixed(0)}kN > VRd,max ${st.VRdmax.toFixed(0)}kN，需加宽`); }
+    if (!st.ok) { out.ok = false; out.checks.push({ c: "shear", V: Math.round(st.VEd), Vmax: Math.round(st.VRdmax), widen: true }); }
+    if (env.defl_mm != null) { const lim = m.length * 1000 / 250; out.deflection = { mm: env.defl_mm, limit: lim, ok: env.defl_mm <= lim }; if (env.defl_mm > lim) out.checks.push({ c: "defl", mm: +env.defl_mm.toFixed(1), lim: Math.round(lim) }); }
     Object.assign(out, { d_eff: Math.round(d), stirrups: st, M_sag: env.M_sag, M_hog_i: env.M_hog_i, M_hog_j: env.M_hog_j, V: env.V, extra_top_len: Math.round(m.length * 1000 / (mat.code === "EC2" ? 4 : 3)) });
     return out;
   }
@@ -477,9 +493,9 @@ const RC = (() => {
       if (worst <= 1) { chosen = { phi, nb, nh, bars, As }; util = worst; gov = wc; break; }
     }
     const out = { checks: [], ok: !!chosen };
-    if (!chosen) { out.checks.push("配筋率≤4% 无法满足 N-M 相互作用，需加大截面"); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
+    if (!chosen) { out.checks.push({ c: "colFail" }); const bars = columnLayout(b, h, cover, dst, 32, 4, 4); chosen = { phi: 32, nb: 4, nh: 4, bars, As: bars.length * area(32) }; }
     const L = m.length * 1000, lamS = 3.46 * L / Math.min(b, h);
-    if (lamS > 25) out.checks.push(`长细比 λ=${lamS.toFixed(0)}>25，未计二阶效应`);
+    if (lamS > 25) out.checks.push({ c: "slender", lam: Math.round(lamS) });
     let sTie = Math.floor(Math.min(mat.code === "EC2" ? 20 * chosen.phi : 15 * chosen.phi, Math.min(b, h), mat.code === "EC2" ? 400 : 300) / 25) * 25, sEnd = sTie, endLen = 0;
     if (seismic) { sEnd = Math.max(Math.floor(Math.min(sTie, 8 * chosen.phi, 150, Math.min(b, h) / 2) / 25) * 25, 75); endLen = Math.max(b, h, L / 6, 500); }
     const Vmax = Math.max(...envs.map(e => e.V));
@@ -497,7 +513,7 @@ const RC = (() => {
       let d;
       if (m.kind === "column") d = designColumn(m, cs.map(([c, v]) => Object.assign({ combo: c }, v)), mat, seismic);
       else {
-        const env = { M_sag: Math.max(...cs.map(([, v]) => v.M_sag)), M_hog_i: Math.max(...cs.map(([, v]) => v.M_hog_i)), M_hog_j: Math.max(...cs.map(([, v]) => v.M_hog_j)), V: Math.max(...cs.map(([, v]) => v.V)) };
+        const env = { M_sag: Math.max(...cs.map(([, v]) => v.M_sag)), M_hog_i: Math.max(...cs.map(([, v]) => v.M_hog_i)), M_hog_j: Math.max(...cs.map(([, v]) => v.M_hog_j)), V: Math.max(...cs.map(([, v]) => v.V)), defl_mm: r.defl_mm };
         d = designBeam(m, env, mat, seismic);
       }
       design[m.name] = Object.assign(base, d);
@@ -518,7 +534,7 @@ const RC = (() => {
     cfg.member_overrides = cfg.member_overrides || {}; let n = 0;
     for (const d of Object.values(design)) {
       if (d.ok) continue; let { b, h } = d;
-      if (d.kind === "column") { b += step; h += step; } else { if (d.checks.join(" ").includes("加宽")) b += step; h += step; }
+      if (d.kind === "column") { b += step; h += step; } else { if (d.checks.some(c => c.widen)) b += step; h += step; }
       cfg.member_overrides[d.name] = { b: +b.toFixed(3), h: +h.toFixed(3) }; n++;
     }
     return n;
@@ -546,6 +562,6 @@ const RC = (() => {
     return { project: cfg.project || "RC frame", code: mat.code, concrete: mat.concrete, steel: mat.steel, cover_m: mat.cover, grid: { x: fr.xs, y: fr.ys, levels: fr.zs }, slab: { thickness: (cfg.slab || {}).thickness || 0.15 }, omit_panels: [...fr.omitPanels].map(k => k.split("_").map(Number)), members };
   }
 
-  return { run, buildFrame, analyze, designAll, designPayload, materials, area };
+  return { run, buildFrame, analyze, designAll, designPayload, materials, area, relDefl, localAxes };
 })();
 if (typeof module !== "undefined") module.exports = RC;

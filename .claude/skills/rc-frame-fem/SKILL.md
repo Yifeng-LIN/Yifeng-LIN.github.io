@@ -110,9 +110,12 @@ This is a preliminary design and must not be used for construction. It does not 
 foundations, anchorage and laps, crack width, fire, or modal or response-spectrum analysis. The infill is treated as load only.
 A licensed structural engineer has to verify the design.
 
-## Web version (photo → model in the browser)
+## Web version (unified input → FE → rebar → drawings)
 
-`web/rc_studio.html` is the same pipeline ported to JavaScript and checked against PyNite: frame FE, EC2 and GB design, three.js 3D view with rebar cages, and an embedded FreeCAD macro.
-It is published as a claude.ai artifact: https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx
-When the user takes a photo, the page asks Claude (the artifact `sample` capability) for the grid and storey heights, then recalculates on every edit.
-To rebuild after changing `web/*.js`, `web/*.html` or `scripts/freecad_build.py`, run `python web/build.py`, then republish.
+`web/rc_studio.html` is the browser version, published at https://claude.ai/artifact/Eu2Syd6c6mdh1sLJTDYEHx. Its JS core is checked against PyNite, and its UI is in Chinese, English and French.
+1. **Input**: one entry for text, voice (dictation), camera photos and hand sketches, with a scale factor (auto, ×1–×50 or custom) for objects that are not buildings. Follow-up text such as "add a storey" modifies the current model.
+2. **FE analysis**: a 3D view with dimensions, axis bubbles and elevations. Shows M, V and N diagrams (columns in both planes) and the exact deflected shape, for any ULS/SLS combination or the ULS envelope. Also has a member-force table, frame diagrams and storey forces with drift.
+3. **Reinforcement**: 3D rebar cages, section details and the rebar schedule.
+4. **Drawings**: framing plans, sections, beam elevations and the schedule, exported as an AutoCAD R12 **DXF** (mm, with layers) and SVG, and zipped together with the FreeCAD macro, design.json and the report.
+
+Sources: `web/i18n.js`, `core.js`, `drawing.js`, `app.js`, `head.html` and `body.html`. Rebuild with `python web/build.py`, then republish.
