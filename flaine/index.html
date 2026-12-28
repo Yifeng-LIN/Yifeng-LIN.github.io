@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Flaine 往返路线</title>
+<meta name="claude:search" content="Grand Massif 滑雪路线地图：从 Kédeuze 缆车出发去 Flaine 最高点再滑回来，分 12 步。可以切换我的路线和全部路线，看整圈、去程或回程，单独开关绿蓝红黑道和缆车，并显示自己的位置。Ski route map app with GPS position, piste map, trail filters.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Flaine 路线"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="style.css"></head><body>
+<div id="map" aria-label="雪道地图"></div>
+<div id="top">
+<div class="seg big" id="mode" role="group" aria-label="显示哪些路线"><button data-m="my">我的路线</button><button data-m="all">全部路线</button></div>
+<div class="seg" id="part" role="group" aria-label="看哪一段"><button data-p="all">整圈</button><button data-p="go">去程</button><button data-p="back">回程</button></div>
+<div id="chips" role="group" aria-label="显示哪些雪道"></div>
+</div>
+<div id="dock">
+<button id="loc" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M20 2 13.500 20l-3-8.500L2 8.500z" fill="currentColor"/></svg><span>我在哪</span></button>
+<section id="card" aria-live="polite"></section>
+</div>
+<section id="sheet" hidden></section>
+<form id="lock" hidden><h1>Flaine 往返路线</h1><label for="pw">输入密码，这台手机只要输一次</label><input id="pw" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"><button class="pri">打开</button><p id="le" class="warn" role="alert"></p></form>
+<script src="leaflet.js"></script><script src="app.js"></script>
+</body></html>
